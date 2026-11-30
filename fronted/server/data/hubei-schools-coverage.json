@@ -1,0 +1,257 @@
+{
+  "collectedAt": "2026-11-27",
+  "complete": false,
+  "scope": "普通中小学；武汉官方2025年小学、初中、高中名录，其他条目为未核实公开目录。未保证覆盖全部学校、校区或学段。",
+  "total": 1958,
+  "official": 1098,
+  "unverified": 860,
+  "excluded": 97,
+  "sources": [
+    {
+      "key": "primary",
+      "stage": "小学",
+      "url": "https://jyj.wuhan.gov.cn/zfxxgk/fdzdgknr/qtzdgknr/gjgljy/202606/t20260611_2776215.shtml",
+      "rows": 725
+    },
+    {
+      "key": "junior",
+      "stage": "初中",
+      "url": "https://jyj.wuhan.gov.cn/zfxxgk/fdzdgknr/qtzdgknr/gjgljy/202606/t20260611_2776216.shtml",
+      "rows": 345
+    },
+    {
+      "key": "senior",
+      "stage": "高中",
+      "url": "https://jyj.wuhan.gov.cn/zfxxgk/fdzdgknr/qtzdgknr/gjgljy/202606/t20260611_2776219.shtml",
+      "rows": 136
+    }
+  ],
+  "communityUrl": "https://github.com/ZsTs119/china-university-database/blob/main/public/中小学.json",
+  "cities": {
+    "鄂州市": {
+      "total": 24,
+      "official": 0,
+      "unverified": 24,
+      "districts": [
+        "鄂城区",
+        "华容区",
+        "梁子湖区"
+      ]
+    },
+    "恩施土家族苗族自治州": {
+      "total": 74,
+      "official": 0,
+      "unverified": 74,
+      "districts": [
+        "巴东县",
+        "恩施市",
+        "鹤峰县",
+        "建始县",
+        "来凤县",
+        "利川市",
+        "咸丰县",
+        "宣恩县"
+      ]
+    },
+    "黄冈市": {
+      "total": 91,
+      "official": 0,
+      "unverified": 91,
+      "districts": [
+        "红安县",
+        "黄梅县",
+        "黄州区",
+        "罗田县",
+        "麻城市",
+        "蕲春县",
+        "团风县",
+        "武穴市",
+        "浠水县",
+        "英山县"
+      ]
+    },
+    "黄石市": {
+      "total": 51,
+      "official": 0,
+      "unverified": 51,
+      "districts": [
+        "大冶市",
+        "黄石港区",
+        "铁山区",
+        "西塞山区",
+        "下陆区",
+        "阳新县"
+      ]
+    },
+    "荆门市": {
+      "total": 46,
+      "official": 0,
+      "unverified": 46,
+      "districts": [
+        "东宝区",
+        "掇刀区",
+        "京山市",
+        "沙洋县",
+        "钟祥市"
+      ]
+    },
+    "荆州市": {
+      "total": 74,
+      "official": 0,
+      "unverified": 74,
+      "districts": [
+        "公安县",
+        "洪湖市",
+        "监利市",
+        "江陵县",
+        "荆州区",
+        "沙市区",
+        "石首市",
+        "松滋市"
+      ]
+    },
+    "潜江市": {
+      "total": 10,
+      "official": 0,
+      "unverified": 10,
+      "districts": [
+        "潜江市"
+      ]
+    },
+    "神农架林区": {
+      "total": 10,
+      "official": 0,
+      "unverified": 10,
+      "districts": [
+        "神农架林区"
+      ]
+    },
+    "天门市": {
+      "total": 10,
+      "official": 0,
+      "unverified": 10,
+      "districts": [
+        "天门市"
+      ]
+    },
+    "仙桃市": {
+      "total": 10,
+      "official": 0,
+      "unverified": 10,
+      "districts": [
+        "仙桃市"
+      ]
+    },
+    "十堰市": {
+      "total": 71,
+      "official": 0,
+      "unverified": 71,
+      "districts": [
+        "丹江口市",
+        "房县",
+        "茅箭区",
+        "郧西县",
+        "郧阳区",
+        "张湾区",
+        "竹山县",
+        "竹溪县"
+      ]
+    },
+    "随州市": {
+      "total": 19,
+      "official": 0,
+      "unverified": 19,
+      "districts": [
+        "曾都区",
+        "广水市"
+      ]
+    },
+    "武汉市": {
+      "total": 1144,
+      "official": 1098,
+      "unverified": 46,
+      "districts": [
+        "蔡甸区",
+        "东湖风景区",
+        "东湖开发区",
+        "东西湖区",
+        "汉南区",
+        "汉阳区",
+        "洪山区",
+        "化学工业区",
+        "黄陂区",
+        "江岸区",
+        "江汉区",
+        "江夏区",
+        "硚口区",
+        "青山区",
+        "武昌区",
+        "武汉开发区",
+        "新洲区"
+      ]
+    },
+    "咸宁市": {
+      "total": 55,
+      "official": 0,
+      "unverified": 55,
+      "districts": [
+        "赤壁市",
+        "崇阳县",
+        "嘉鱼县",
+        "通城县",
+        "通山县",
+        "咸安区"
+      ]
+    },
+    "襄阳市": {
+      "total": 84,
+      "official": 0,
+      "unverified": 84,
+      "districts": [
+        "保康县",
+        "樊城区",
+        "谷城县",
+        "老河口市",
+        "南漳县",
+        "襄城区",
+        "襄州区",
+        "宜城市",
+        "枣阳市"
+      ]
+    },
+    "孝感市": {
+      "total": 61,
+      "official": 0,
+      "unverified": 61,
+      "districts": [
+        "安陆市",
+        "大悟县",
+        "汉川市",
+        "孝昌县",
+        "孝南区",
+        "应城市",
+        "云梦县"
+      ]
+    },
+    "宜昌市": {
+      "total": 124,
+      "official": 0,
+      "unverified": 124,
+      "districts": [
+        "当阳市",
+        "点军区",
+        "五峰土家族自治县",
+        "伍家岗区",
+        "西陵区",
+        "猇亭区",
+        "兴山县",
+        "夷陵区",
+        "宜都市",
+        "远安县",
+        "长阳土家族自治县",
+        "枝江市",
+        "秭归县"
+      ]
+    }
+  }
+}
