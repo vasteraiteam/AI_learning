@@ -1,0 +1,127 @@
+import { expect, test } from '@playwright/test'
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '进入示例空间' }).click()
+  await expect(page).toHaveURL(/\/today$/)
+})
+
+test('quick tools persist favorites, additions, order, and removals', async ({ page }) => {
+  await page.goto('/tools')
+  const quick = page.getByRole('region', { name: '我的快捷工具' })
+  const library = page.getByRole('region', { name: '工具库' })
+  await expect(quick.locator('[data-tool-id]').first()).toHaveAttribute('data-tool-id', 'photo')
+  await page.getByRole('button', { name: '自定义工具' }).click()
+  await library.getByRole('button', { name: '添加文档摘要到快捷工具' }).click()
+  await quick.getByRole('button', { name: '收藏文档摘要' }).click()
+  await quick.getByRole('button', { name: '从快捷工具移除生成测验' }).click()
+  await quick.getByRole('button', { name: '下移拍照答疑' }).click()
+  await page.reload()
+  await expect(quick.locator('[data-tool-id]').first()).toHaveAttribute('data-tool-id', 'flashcards')
+  await expect(quick.getByRole('button', { name: '收藏文档摘要' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(quick.getByRole('heading', { name: '生成测验' })).toHaveCount(0)
+})
+
+test('photo tool gives feedback, cancels a request, and saves the corrected result to a course', async ({ page }) => {
+  await page.goto('/tools/photo?courseId=maths')
+  const generate = page.getByRole('button', { name: '生成模拟结果' })
+  await generate.click()
+  await expect(page.getByRole('alert')).toHaveText('请上传题目照片，或输入题目内容。')
+  await page.getByLabel('题目照片', { exact: true }).setInputFiles({
+    name: 'equation.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP49f48AAWfArkdYVZOAAAAAElFTkSuQmCC', 'base64'),
+  })
+  const preview = page.getByRole('img', { name: '题目照片预览' })
+  await expect(preview).toBeVisible()
+  await expect.poll(() => preview.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(1)
+  await page.getByLabel('题目内容或补充说明').fill('【模拟失败】')
+  await generate.click()
+  await expect(page.getByRole('alert')).toContainText('生成失败')
+  await expect(page.getByLabel('题目内容或补充说明')).toHaveValue('【模拟失败】')
+  await page.getByLabel('题目内容或补充说明').fill('核对等式步骤')
+  await generate.click()
+  await page.getByRole('button', { name: '取消生成' }).click()
+  await expect(page.getByRole('alert')).toContainText('已取消生成')
+  await generate.click()
+  await expect(page.getByLabel('结果正文')).toHaveValue(/模拟识别/)
+  await page.getByLabel('结果标题').fill('等式练习验收')
+  await page.getByLabel('结果正文').fill('将答案代回验证等式。')
+  await page.getByRole('button', { name: '保存产物' }).click()
+  await expect(page).toHaveURL(/\/tools\/artifacts\//)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '等式练习验收' })).toBeVisible()
+  await expect(page.getByText('将答案代回验证等式。')).toBeVisible()
+  await expect(page.getByText(/数学 · 模拟 AI 生成/)).toBeVisible()
+})
+
+test('growth OCR remains a draft until the corrected score is confirmed', async ({ page }) => {
+  await page.goto('/growth')
+  await page.getByRole('button', { name: '从成绩单提取' }).click()
+  await page.getByLabel('或选择已有资料').selectOption('demo-photosynthesis')
+  await page.getByRole('button', { name: '模拟提取', exact: true }).click()
+  await expect(page.getByLabel('成绩或等级')).toHaveValue('92')
+  await page.getByLabel('记录标题').fill('核对后的生物成绩')
+  await page.getByLabel('成绩或等级').fill('94')
+  const records = page.getByTestId('growth-record').filter({ hasText: '核对后的生物成绩' })
+  await expect(records).toHaveCount(0)
+  await page.getByRole('button', { name: '确认归档成绩' }).click()
+  await expect(records).toContainText('成绩 94')
+  await page.reload()
+  await expect(records).toHaveCount(1)
+  await expect(records.getByRole('link', { name: '查看讲义第 3 页' })).toHaveAttribute('href', '/space/materials/demo-photosynthesis?page=3')
+})
+
+test('growth profile OCR applies checked fields and archives the source only after confirmation', async ({ page }) => {
+  await page.goto('/growth?tab=profile')
+  const profile = page.locator('.growth-profile')
+  const editor = page.getByRole('region', { name: '核对提取的成长记录' })
+  const extract = async () => {
+    await page.getByRole('button', { name: '从档案材料提取' }).click()
+    await editor.getByLabel('或选择已有资料').selectOption('demo-photosynthesis')
+    await editor.getByRole('button', { name: '模拟提取', exact: true }).click()
+    await expect(editor.getByLabel('学校', { exact: true })).toHaveValue('海棠示例学校')
+  }
+
+  await expect(profile.getByText('示例学校', { exact: true })).toBeVisible()
+  await extract()
+  await editor.getByLabel('学校', { exact: true }).fill('已核对学校')
+  await expect(profile.getByText('示例学校', { exact: true })).toBeVisible()
+  await editor.getByRole('button', { name: '取消', exact: true }).click()
+  await page.getByRole('button', { name: '总览', exact: true }).click()
+  const record = page.getByTestId('growth-record').filter({ hasText: '学生档案更新' })
+  await expect(record).toHaveCount(0)
+
+  await page.getByRole('button', { name: '学生档案', exact: true }).click()
+  await extract()
+  await editor.getByLabel('学校', { exact: true }).fill('已核对学校')
+  await editor.getByLabel('年级', { exact: true }).fill('')
+  await editor.getByRole('button', { name: '确认更新并归档' }).click()
+  await expect(profile.getByText('已核对学校', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(profile.getByText('已核对学校', { exact: true })).toBeVisible()
+  await expect(profile.getByText('九年级', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '总览', exact: true }).click()
+  await expect(record).toHaveCount(1)
+  await expect(record).toContainText('学校：已核对学校')
+  await expect(record.getByRole('link', { name: '查看讲义第 3 页' })).toHaveAttribute('href', '/space/materials/demo-photosynthesis?page=3')
+})
+
+test('settings persists privacy and mock connection revocation', async ({ page }) => {
+  await page.goto('/settings')
+  const privacy = page.getByRole('checkbox', { name: /共享学习数据偏好/ })
+  await expect(privacy).not.toBeChecked()
+  await privacy.check()
+  const canvas = page.locator('.setting-row').filter({ hasText: 'Canvas' })
+  await canvas.getByRole('button', { name: '模拟连接', exact: true }).click()
+  await expect(canvas).toContainText('已模拟连接')
+  await page.reload()
+  await expect(privacy).toBeChecked()
+  await canvas.getByRole('button', { name: '撤销连接' }).click()
+  await expect(canvas).toContainText('未连接')
+  await page.reload()
+  await expect(canvas.getByRole('button', { name: '模拟连接', exact: true })).toBeVisible()
+})
+
+
+

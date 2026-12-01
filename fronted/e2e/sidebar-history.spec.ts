@@ -1,0 +1,23 @@
+import { expect, test } from '@playwright/test'
+
+test('侧栏保存并恢复多条 Mia 对话', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', '对话侧栏仅在桌面展示')
+  await page.goto('/')
+  await page.getByRole('button', { name: '进入示例空间' }).click()
+  const sidebar = page.locator('.sidebar')
+  const dock = page.getByTestId('mia-dock')
+  await sidebar.getByRole('button', { name: '新对话' }).click()
+  await dock.getByRole('textbox', { name: '给 Mia 发消息' }).fill('第一条学习对话')
+  await dock.getByRole('button', { name: '发送消息' }).click()
+  await expect(dock.getByRole('button', { name: '发送消息' })).toBeVisible()
+  await sidebar.getByRole('button', { name: '新对话' }).click()
+  await dock.getByRole('textbox', { name: '给 Mia 发消息' }).fill('第二条学习对话')
+  await dock.getByRole('button', { name: '发送消息' }).click()
+  await expect(dock.getByRole('button', { name: '发送消息' })).toBeVisible()
+  await page.reload()
+  await expect(sidebar.getByRole('button', { name: '第一条学习对话' })).toBeVisible()
+  await expect(sidebar.getByRole('button', { name: '第二条学习对话' })).toBeVisible()
+  await sidebar.getByRole('button', { name: '第一条学习对话' }).click()
+  await expect(dock.getByText('第一条学习对话', { exact: true })).toBeVisible()
+  await expect(dock.getByText('第二条学习对话', { exact: true })).toHaveCount(0)
+})
