@@ -14,6 +14,72 @@ const navigation = [
   { to: '/space', label: '空间', en: 'Space', Icon: Grid2X2 },
   { to: '/me', label: '我的', en: 'Me', Icon: UserRound },
 ]
+
+function clampAvatar(x: number, y: number, button: HTMLButtonElement) {
+  const edge = 8
+  return {
+    x: Math.max(edge, Math.min(x, window.innerWidth - button.offsetWidth - edge)),
+    y: Math.max(edge, Math.min(y, window.innerHeight - button.offsetHeight - edge)),
+  }
+}
+
+function MiaLauncher({ visible, reader, open }: { visible: boolean; reader: boolean; open: () => void }) {
+  const button = useRef<HTMLButtonElement>(null)
+  const [position, setPosition] = useState<{ x: number; y: number }>()
+  const [dragging, setDragging] = useState(false)
+  const gesture = useRef<{ id: number; x: number; y: number; left: number; top: number; moved: boolean } | null>(null)
+  const suppressClick = useRef(false)
+
+  useEffect(() => {
+    if (!visible || reader) return
+    const keepInView = () => {
+      const element = button.current
+      if (element) setPosition(current => current && clampAvatar(current.x, current.y, element))
+    }
+    keepInView()
+    window.addEventListener('resize', keepInView)
+    return () => window.removeEventListener('resize', keepInView)
+  }, [visible, reader])
+
+  if (!visible) return null
+  return <button ref={button} type="button"
+    className={'mia-fab' + (reader ? ' mia-fab-reader' : ' mia-fab-movable')}
+    data-dragging={dragging || undefined}
+    style={!reader && position ? { left: position.x, top: position.y, right: 'auto', bottom: 'auto' } : undefined}
+    onPointerDown={event => {
+      if (reader || !event.isPrimary || event.button !== 0) return
+      const rect = event.currentTarget.getBoundingClientRect()
+      suppressClick.current = false
+      gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, moved: false }
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }}
+    onPointerMove={event => {
+      const start = gesture.current
+      if (!start || start.id !== event.pointerId) return
+      const dx = event.clientX - start.x
+      const dy = event.clientY - start.y
+      if (!start.moved && Math.hypot(dx, dy) < 5) return
+      start.moved = true
+      suppressClick.current = true
+      setDragging(true)
+      setPosition(clampAvatar(start.left + dx, start.top + dy, event.currentTarget))
+    }}
+    onLostPointerCapture={event => {
+      if (gesture.current?.id !== event.pointerId) return
+      gesture.current = null
+      setDragging(false)
+    }}
+    onClick={event => {
+      if (!reader && event.detail > 0 && suppressClick.current) {
+        suppressClick.current = false
+        return
+      }
+      open()
+    }}>
+    <MiaAvatar size="sm"/>{t('找 Mia')}
+  </button>
+}
+
 export function AppShell({ account }: { account?: SessionAccount }) {
   const data = useData()
   const mia = useMia()
@@ -77,6 +143,6 @@ export function AppShell({ account }: { account?: SessionAccount }) {
       <main id="main-content"><Outlet/></main>
     </div>
     <MiaDock/>
-    {pathname !== '/mia' && pathname !== '/today' && !mia.isOpen && <button type="button" className={"mia-fab" + (material ? " mia-fab-reader" : "")} onClick={() => mia.open()}><MiaAvatar size="sm"/>{t("找 Mia")}</button>}
+    <MiaLauncher visible={pathname !== '/mia' && pathname !== '/today' && !mia.isOpen} reader={!!material} open={() => mia.open()} />
   </div>
 }

@@ -12,6 +12,7 @@ import { ArtifactPage, ToolRun, Tools } from './features/tools'
 import { Growth, My, Settings } from './features/growth'
 import { Collaboration } from './features/collaboration'
 import { StudentEntry } from './features/student-entry'
+import { VertexClass } from './features/vertex-class'
 import './styles.css'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15_000 } } })
@@ -28,8 +29,10 @@ function App() {
     <Route element={<StudentEntry />}>
       <Route path="/today" element={<Today />} />
       <Route path="/classroom" element={<Collaboration />} />
-      <Route path="/courses" element={<Courses />} />
+      <Route path="/courses" element={<CourseEntry />} />
+      <Route path="/courses/manage" element={<Courses />} />
       <Route path="/courses/:courseId" element={<CourseHub />} />
+      <Route path="/courses/maths/lessons/vertex" element={<VertexClass />} />
       <Route path="/space" element={<Space />} />
       <Route path="/space/materials/:materialId" element={<MaterialPage />} />
       <Route path="/space/notes/:noteId" element={<NotePage />} />
@@ -44,6 +47,11 @@ function App() {
     </Route>
     <Route path="*" element={<Navigate to={onboarded ? '/today' : '/onboarding'} replace />} />
   </Routes>
+}
+function CourseEntry() {
+  const { courses, lastCourseId } = useData()
+  const course = courses.find(item => item.id === lastCourseId) ?? courses[0]
+  return course ? <Navigate to={'/courses/' + encodeURIComponent(course.id)} replace /> : <Courses />
 }
 const root = createRoot(document.getElementById('root')!)
 function boot() {

@@ -1,18 +1,24 @@
-import { TextbookCourses } from './textbooks'
+import { TextbookCourses, textbookApi } from './textbooks'
+import type { Textbook } from './textbooks'
+import { textbookVersion } from '../core/textbook-options'
 import { t, getLocale } from '../core/i18n'
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Camera, Check, ChevronLeft,
+  ArrowDownToLine, ArrowLeft, BookOpen, Camera, ChevronLeft, Target, ClipboardList,
   ChevronRight, ClipboardPaste, FileText, FolderOpen, Layers3, Link2, List, MessageCircle,
-  Mic, NotebookPen, Plus, Search, Settings2, Sparkles, Sprout, Upload, CircleAlert, X,
+  Mic, NotebookPen, Play, Plus, Search, Settings2, Sparkles, Sprout, Upload, CircleAlert, X,
 } from "lucide-react";
 import {
   deleteMaterialFile, loadPdf, materialHref, newId, noteHref, savePdf, updateData, useData,
 } from "../core/store";
 import type { Course, Material, Note } from "../core/store";
 import { MiaPane, useMia } from "./mia";
+import { gradeSixLessons } from "./grade-six-lessons";
+import { gradeSixChapters, gradeSixOverview } from "./grade-six-maths";
+import { quadraticChapter, quadraticLessons, lessonActivities } from "./course-lessons";
+import { VertexContinue, VertexReview, VertexMockTest, lessonClassPath } from "./vertex-class";
 import { countPdfPages, openPdf } from "./pdf";
 import type { PDFDocumentProxy } from "./pdf";
 import "./resources.css";
@@ -129,8 +135,8 @@ export function Courses() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [editing, setEditing] = useState<Course | null | false>(false);
+  const editingExisting = !!editing && data.courses.some(course => course.id === editing.id);
   const [error, setError] = useState("");
-  const lastMaterial = data.materials.find((material) => material.id === data.lastMaterialId);
   const visible = data.courses.filter((course) => (!category || course.category === category) &&
     course.title.toLowerCase().includes(query.trim().toLowerCase()));
   const suggestions = demoCourseSuggestions.filter((suggestion) =>
@@ -151,16 +157,9 @@ export function Courses() {
 
   return (
     <div className="resource-page courses-page">
-      <Header tag="COURSES" title={t("我的课程")} subtitle={t("管理你的课程，在学习中心继续上一次的进度。")}
-        actions={<button type="button" className="btn primary" onClick={() => setEditing(null)}><Plus size={16} />{t(" 新建课程")}</button>} />
+      <Header tag="COURSES" title={t("管理课程")}
+        actions={<>{data.courses.length > 0 && <Link className="btn" to="/courses">{t("返回学习")}</Link>}<button type="button" className="btn primary" onClick={() => setEditing(null)}><Plus size={16} />{t(" 新建课程")}</button></>} />
       <TextbookCourses />
-      {lastMaterial && (
-        <section className="resource-banner card">
-          <div><div className="eyebrow">{t("继续探索 · 每一步都有收获")}</div><h2>{lastMaterial.title}</h2>
-            <p className="muted">{lastMaterial.kind === "image" ? t("继续查看图片") : lastMaterial.kind === "text" ? t("继续阅读文本") : t(`上次读到第 ${lastMaterial.page} 页 / 共 ${lastMaterial.pageCount} 页`)}</p></div>
-          <Link className="btn primary" to={materialHref(lastMaterial.id, lastMaterial.page)}>{t("继续阅读 ")}<ArrowRight size={15} /></Link>
-        </section>
-      )}
       <section>
         <div className="title-row resource-section-title">
           <h2>{t("所有课程")}</h2>
@@ -173,7 +172,14 @@ export function Courses() {
             </select>
           </div>
         </div>
-        {visible.length ? <div className="resource-grid">{visible.map((course) => <CourseTile key={course.id} course={course} />)}</div>
+        {visible.length ? <div className="resource-grid">{visible.map((course) => (
+          <div className="resource-stack" key={course.id}>
+            <CourseTile course={course} />
+            <button type="button" className="btn" aria-label={t("编辑课程") + " · " + course.title} onClick={() => setEditing(course)}>
+              <Settings2 size={15} />{t("编辑")}
+            </button>
+          </div>
+        ))}</div>
           : <div className="empty">{t(data.courses.length ? "没有符合筛选条件的课程。" : "还没有课程。你可以根据自己的学习内容创建一门课。")}</div>}
       </section>
       <details className="course-extra"><summary>{t("课程建议与学习概况")}</summary>
@@ -208,9 +214,14 @@ export function Courses() {
       </div>
       </details>
       {editing !== false && (
-        <Dialog title={editing ? t("核对课程匹配") : t("新建课程")} close={() => setEditing(false)}>
+        <Dialog title={editingExisting ? t("编辑课程") : editing ? t("核对课程匹配") : t("新建课程")} close={() => setEditing(false)}>
           <CourseForm initial={editing ?? undefined} onCancel={() => setEditing(false)} onSave={(course) => {
-            updateData((previous) => ({ ...previous, courses: [...previous.courses, course] }));
+            updateData((previous) => ({
+              ...previous,
+              courses: editingExisting
+                ? previous.courses.map(item => item.id === course.id ? course : item)
+                : [...previous.courses, course],
+            }));
             setEditing(false);
           }} />
         </Dialog>
@@ -249,62 +260,136 @@ function NoteRow({ note }: { note: Note }) {
   );
 }
 
-function CoursePath({ course, firstMaterial }: { course: Course; firstMaterial?: Material }) {
-  const [error, setError] = useState("");
-  function markUnit(unit: string, completed: boolean) {
-    try {
-      updateData((previous) => ({
-        ...previous,
-        courses: previous.courses.map((item) => {
-          if (item.id !== course.id) return item;
-          const next = new Set(item.completedUnits ?? []);
-          if (completed) next.delete(unit);
-          else next.add(unit);
-          return { ...item, completedUnits: [...next] };
-        }),
-      }));
-      setError("");
-    } catch { setError("暂时无法保存学习进度，请重试。"); }
-  }
-  return (
-    <section className="card resource-card-pad">
-      <h2>{t("学习路径")}</h2>
-      {error && <p role="alert" className="resource-error">{t(error)}</p>}
-      {course.units.length ? course.units.map((unit, index) => {
-        const completed = course.completedUnits?.includes(unit) ?? false;
-        return (
-          <div key={unit} className="resource-list-row">
-            <button type="button" className={"icon-box resource-ico unit-toggle " + (completed ? "sage" : "lilac")}
-              aria-pressed={completed} aria-label={(completed ? t("恢复未完成 ") : t("完成单元 ")) + unit}
-              onClick={() => markUnit(unit, completed)}>
-              {completed ? <Check size={18} /> : <BookOpen size={16} />}
-            </button>
-            <span className="resource-list-text"><strong>{t(index + 1)}. {t(unit)}</strong>
-              <small>{t(completed ? "已完成" : "待学习")}</small></span>
-            {firstMaterial && <Link className="btn soft" to={materialHref(firstMaterial.id, firstMaterial.page)}>{t("打开讲义")}</Link>}
-          </div>
-        );
-      }) : <p className="muted">{t("还没有学习单元，可在编辑课程时添加。")}</p>}
-    </section>
-  );
+function ChapterWorkspace({ course, material, completeCount, knowledge = false }: { course: Course; material?: Material; completeCount?: number; knowledge?: boolean }) {
+  const { vertexClass, lastCourseUnits } = useData();
+  const [query, setQuery] = useSearchParams();
+  const selected = query.get("unit") ?? (knowledge ? undefined : lastCourseUnits?.[course.id]);
+  const sampleUnit = "顶点与对称轴";
+  const isSample = course.id === "maths" && course.units.includes(sampleUnit);
+  const unit = selected && course.units.includes(selected) ? selected
+    : isSample && vertexClass && vertexClass.phase !== "done" ? sampleUnit
+    : course.units.find(item => !course.completedUnits?.includes(item) && !(isSample && item === sampleUnit && vertexClass?.phase === "done")) ?? course.units[0];
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+  const gradeSix = course.id === "grade-six-maths";
+  const lesson = unit ? (gradeSix ? gradeSixLessons[unit] : course.id === "maths" ? quadraticLessons[unit] : undefined) : undefined;
+  const chapter = !knowledge && course.id === "maths" ? quadraticChapter : undefined;
+  const section = chapter?.sections.find(item => item.unit === unit);
+  const gradeOverview = gradeSix && unit ? gradeSixOverview[unit] : undefined;
+  const chapterUnits = chapter?.sections.map(item => item.unit).filter(item => course.units.includes(item)) ?? [];
+  const otherUnits = gradeSix ? [] : course.units.filter(item => !chapterUnits.includes(item));
+  if (!unit) return <section className="card resource-card-pad"><p>{t("还没有学习单元，可在编辑课程时添加。")}</p></section>;
+  const renderUnits = (units: string[]) => <ul>{units.map(item => <li key={item}>
+        <button type="button" aria-pressed={item === unit} onClick={() => {
+          setQuery({ tab: knowledge ? "knowledge" : "path", unit: item }, { replace: true });
+          if (!knowledge) updateData(previous => ({ ...previous, lastCourseUnits: { ...previous.lastCourseUnits, [course.id]: item } }));
+          setDirectoryOpen(false);
+        }}>
+          <span>{t(chapter?.sections.find(entry => entry.unit === item)?.title ?? item)}</span>
+          {course.completedUnits?.includes(item) || isSample && item === sampleUnit && vertexClass?.phase === "done" ? <small>已完成</small>
+            : isSample && item === sampleUnit && vertexClass ? <small>学习中</small> : null}
+        </button>
+      </li>)}</ul>
+  return <section className="card study-workspace" aria-label={knowledge ? "知识点学习" : "教材章节"}>
+    <aside className={"study-directory" + (directoryOpen ? " is-open" : "")}>
+      <div className="study-directory-heading">
+        <h2>{knowledge ? "知识点目录" : "章节目录"}</h2>
+        <button className="study-directory-toggle" type="button" aria-expanded={directoryOpen} aria-controls="study-chapters" onClick={() => setDirectoryOpen(open => !open)}>
+          <span>{knowledge ? "知识点目录" : "章节目录"}</span><ChevronRight size={16} />
+        </button>
+        {completeCount !== undefined && <small className="study-directory-progress">已完成 {completeCount}/{course.units.length}</small>}
+      </div>
+      <div id="study-chapters" className="study-directory-items">
+        {gradeSix && (knowledge
+          ? renderUnits(course.units)
+          : gradeSixChapters.map(group => <div key={group.title}>
+            <h3 className="study-chapter-title">{group.title}</h3>
+            {renderUnits(group.units.map(([name]) => name).filter(name => course.units.includes(name)))}
+          </div>))}
+        {chapter && chapterUnits.length > 0 && <>
+          <h3 className="study-chapter-title">{chapter.title}<small>示例教材</small></h3>
+          {renderUnits(chapterUnits)}
+        </>}
+        {otherUnits.length > 0 && <>
+          {chapterUnits.length > 0 && <h3 className="study-chapter-title">其他章节</h3>}
+          {renderUnits(otherUnits)}
+        </>}
+      </div>
+    </aside>
+    <div className="study-content" key={unit}>
+      <h2>{t(section?.title ?? unit)}</h2>
+      {section && <p>{section.overview}</p>}
+      {gradeOverview && <p>{gradeOverview}</p>}
+      {lesson ? <>
+        <p className="muted">{lesson.objective}</p>
+        <div className="study-lesson-grid">
+          {lessonActivities.map(({ id, label }, index) => {
+            const Icon = [BookOpen, FileText, ClipboardList][index];
+            return <Link key={id} className="btn study-lesson-entry" to={lessonClassPath(unit, id, knowledge, course.id)}>
+              <span className="study-lesson-icon"><Icon size={19} aria-hidden="true" /></span>
+              <span>{label}</span><Play className="study-lesson-play" size={14} fill="currentColor" aria-hidden="true" />
+            </Link>;
+          })}
+        </div>
+      </> : <p className="muted">{gradeSix ? "本节课堂内容正在准备中。" : material ? "可打开课程讲义学习。" : "本节暂无讲解或练习。"}</p>}
+      {material && <div className="resource-actions">
+        <Link className="btn" to={materialHref(material.id, material.page)}>打开讲义</Link>
+      </div>}
+    </div>
+  </section>;
 }
 
 export function CourseHub() {
   const data = useData();
   const { courseId } = useParams();
   const [search] = useSearchParams();
+  const navigate = useNavigate();
+  const [books, setBooks] = useState<Textbook[]>([]);
+  useEffect(() => {
+    let active = true;
+    void textbookApi<Textbook[]>("/textbooks/catalog").then(items => {
+      if (active) setBooks(items.filter(item => !item.hidden));
+    }).catch(() => { /* Built-in courses are available without the catalog. */ });
+    return () => { active = false; };
+  }, []);
   const mia = useMia();
-  const [editor, setEditor] = useState<"edit" | "upload" | "attach" | null>(null);
+  const [editor, setEditor] = useState<"upload" | "attach" | null>(null);
   const course = data.courses.find((item) => item.id === courseId);
+  const activeCourseId = course?.id;
+  useEffect(() => {
+    if (!activeCourseId) return;
+    try {
+      updateData(previous => previous.lastCourseId === activeCourseId ? previous : { ...previous, lastCourseId: activeCourseId });
+    } catch { /* The course remains accessible when local storage is unavailable. */ }
+  }, [activeCourseId]);
   if (!course) return <div className="empty">{t("找不到该课程。 ")}<Link to="/courses">{t("返回课程")}</Link></div>;
 
-  const activeTab = courseTabs.some(([key]) => key === search.get("tab")) ? search.get("tab") : "overview";
+  const mathChoices = data.courses.flatMap(item => {
+    const book = books.find(entry => entry.id === item.textbookId && entry.subject === "数学");
+    if (book) return [{ id: item.id, grade: book.grade, version: [textbookVersion(book), book.volume].filter(Boolean).join(" · ") }];
+    if (item.id === "grade-six-maths") return [{ id: item.id, grade: "六年级", version: "人教版 · 上下册" }];
+    if (item.id === "maths") return [{ id: item.id, grade: "九年级", version: "二次函数样课" }];
+    return [];
+  });
+  const mathChoice = mathChoices.find(item => item.id === course.id);
+  const mathIds = new Set(mathChoices.map(item => item.id));
+  const mathEntry = mathChoice ?? mathChoices.find(item => item.id === "grade-six-maths") ?? mathChoices[0];
+  const mathGrades = [...new Set(mathChoices.map(item => item.grade))];
+  const switchMath = (id: string) => navigate("/courses/" + encodeURIComponent(id) + (search.size ? "?" + search.toString() : ""));
+
+  const requestedTab = search.get("tab");
+  const isMathSample = course.id === "maths" && course.units.includes("顶点与对称轴");
+  const activeTab = courseTabs.some(([key]) => key === requestedTab) || ["knowledge", "mock"].includes(requestedTab ?? "") ? requestedTab : "path";
   const materials = data.materials.filter((item) => item.courseId === course.id);
   const notes = data.notes.filter((item) => item.courseId === course.id);
   const artifacts = data.artifacts.filter((item) => item.courseId === course.id && ["flashcards", "quiz"].includes(item.toolId));
   const firstMaterial = materials.find((item) => item.id === data.lastMaterialId) ?? materials[0];
   const completeCount = course.units.filter((unit) => course.completedUnits?.includes(unit)).length;
   const percent = course.units.length ? Math.round(100 * completeCount / course.units.length) : 0;
+  const learningModes = [
+    { key: "path", label: "教材章节", description: "按课本顺序学习", Icon: BookOpen },
+    { key: "knowledge", label: "知识点学习", description: "查讲解、例题和练习", Icon: Sparkles },
+    { key: "mock", label: "模拟测试", description: "检验学习效果", Icon: Target },
+  ];
   const materialQuery = firstMaterial ? "&materialId=" + firstMaterial.id + "&page=" + firstMaterial.page : "";
   const materialsCard = (
     <section className="card resource-card-pad">
@@ -351,38 +436,61 @@ export function CourseHub() {
   );
 
   return (
-    <div className="resource-page">
-      <header className="course-hero">
-        <div>
-          <div className="resource-actions"><span className="badge">{t(course.category)}</span>
-            {data.profile.grade && <span className="badge resource-badge-sage">{t(data.profile.grade)}</span>}</div>
-          <h1>{course.title}</h1>
-          <p className="muted">{t(course.description || course.goal || "课程学习中心")}</p>
-          <div className="resource-actions">
-            {firstMaterial ? <Link className="btn primary" to={materialHref(firstMaterial.id, firstMaterial.page)}><ArrowRight size={15} />{t(" 继续阅读")}</Link>
-              : <button type="button" className="btn primary" onClick={() => setEditor("upload")}><Upload size={15} />{t(" 上传讲义")}</button>}
-            <button type="button" className="btn" onClick={() => mia.open({ courseId: course.id, materialId: firstMaterial?.id, page: firstMaterial?.page })}><Sparkles size={15} />{t(" 问 Mia")}</button>
-            <button type="button" className="btn course-edit" onClick={() => setEditor("edit")}><Settings2 size={15} />{t(" 编辑课程")}</button>
-          </div>
-        </div>
-        <div className="course-hero-art" aria-hidden="true">
-          {course.id === "biology" ? <Sprout size={118} strokeWidth={1.3} /> : <BookOpen size={107} strokeWidth={1.25} />}
-        </div>
-      </header>
-      <nav className="resource-tabs" aria-label={t("课程内容")}>
-        {courseTabs.filter(([key]) => ["overview", "path", "materials", "notes"].includes(key)).map(([key, label]) => (
-          <Link key={key} to={key === "overview" ? "." : "?tab=" + key}
-            aria-current={activeTab === key ? "page" : undefined}>{t(label)}</Link>
-        ))}
-        <details className="course-more"><summary>{t("更多")}</summary><div>{courseTabs.filter(([key]) => ["tutor", "practice", "progress"].includes(key)).map(([key, label]) => <Link key={key} to={"?tab=" + key} aria-current={activeTab === key ? "page" : undefined}>{t(label)}</Link>)}</div></details>
+    <div className="resource-page course-studio">
+      <div className="studio-top">
+      <nav className="study-subjects" aria-label="课程切换">
+        {mathEntry && <Link to={"/courses/" + encodeURIComponent(mathEntry.id)} aria-current={mathChoice ? "page" : undefined}><BookOpen size={16} aria-hidden="true" />{t("数学")}</Link>}
+        {data.courses.filter(item => !mathIds.has(item.id)).map(item => <Link key={item.id} to={"/courses/" + encodeURIComponent(item.id)} aria-current={item.id === course.id ? "page" : undefined}><BookOpen size={16} aria-hidden="true" />{item.title}</Link>)}
       </nav>
-      {activeTab === "overview" && (
-        <div className="resource-two-columns">
-          <div className="resource-stack"><CoursePath course={course} firstMaterial={firstMaterial} />{t(materialsCard)}</div>
-          <div className="resource-stack">{t(progressCard)}<section className="card resource-card-pad course-quick-actions"><h2>{t("学习助手")}</h2><p className="muted">{t("遇到问题，或者想巩固知识时可以试试。")}</p><div className="resource-actions"><button type="button" className="btn soft" onClick={() => mia.open({ courseId: course.id, materialId: firstMaterial?.id, page: firstMaterial?.page })}><Sparkles size={15} />{t(" 问 Mia")}</button><Link className="btn" to="?tab=practice">{t("开始练习")}</Link></div></section></div>
-        </div>
-      )}
-      {activeTab === "path" && <CoursePath course={course} firstMaterial={firstMaterial} />}
+      {mathChoice && <div className="studio-textbook-switch">
+        <select aria-label={t("年级")} value={mathChoice.grade} onChange={event => {
+          const choice = mathChoices.find(item => item.grade === event.target.value);
+          if (choice) switchMath(choice.id);
+        }}>
+          {mathGrades.map(grade => <option key={grade} value={grade}>{t(grade)}</option>)}
+        </select>
+        <select aria-label={t("教材版本")} value={mathChoice.id} onChange={event => {
+          if (event.target.value === "settings") navigate("/settings#school-textbooks");
+          else switchMath(event.target.value);
+        }}>
+          {mathChoices.filter(item => item.grade === mathChoice.grade).map(item => (
+            <option key={item.id} value={item.id}>{t(item.version)}{mathChoices.some(other => other.id !== item.id && other.grade === item.grade && other.version === item.version) ? " · " + data.courses.find(course => course.id === item.id)?.title : ""}</option>
+          ))}
+          <option value="settings">{t("管理教材…")}</option>
+        </select>
+      </div>}
+      <Link className="studio-manage" to="/courses/manage">{t("管理课程")}</Link>
+      </div>
+      <section className="studio-main" aria-label="课程学习">
+      <nav className="studio-modes" aria-label={t("课程内容")}>
+        {learningModes.map(({ key, label, description, Icon }) => (
+          <Link key={key} className={"studio-mode studio-mode-" + key} to={"?tab=" + key}
+            aria-current={activeTab === key || key === "path" && activeTab === "overview" ? "page" : undefined}>
+            <span><strong>{label}</strong><small>{description}</small></span>
+            <span className="studio-mode-icon"><Icon size={30} aria-hidden="true" /></span>
+          </Link>
+        ))}
+      </nav>
+      <nav className="studio-tools" aria-label={t("课程工具")}>
+        {([
+          ["materials", "课程资料", FolderOpen],
+          ["tutor", "AI Tutor", Sparkles],
+          ["practice", "练习", ClipboardList],
+          ["notes", "笔记", NotebookPen],
+        ] as const).map(([key, label, Icon]) => (
+          <Link key={key} to={"?tab=" + key} aria-current={activeTab === key ? "page" : undefined}>
+            <Icon size={17} aria-hidden="true" />{t(label)}
+          </Link>
+        ))}
+      </nav>
+      <div className="studio-book">
+      {isMathSample ? <VertexContinue /> : firstMaterial && <section className="study-resume" aria-label="继续学习">
+        <div><strong>继续学习</strong><span>{firstMaterial.title}</span></div>
+        <Link className="btn primary" to={materialHref(firstMaterial.id, firstMaterial.page)}>继续阅读</Link>
+      </section>}
+      {(activeTab === "overview" || activeTab === "path") && <ChapterWorkspace key={course.id} course={course} material={firstMaterial} completeCount={completeCount} />}
+      {activeTab === "knowledge" && <ChapterWorkspace key={course.id + "-knowledge"} course={course} material={firstMaterial} knowledge />}
+      {activeTab === "mock" && (isMathSample ? <VertexMockTest /> : <section className="card resource-card-pad"><h2>模拟测试</h2><p className="muted">这门课暂时没有模拟卷。</p><Link to="?tab=practice">查看课程练习</Link></section>)}
       {t(activeTab === "materials" && materialsCard)}
       {t(activeTab === "tutor" && tutorCard)}
       {t(activeTab === "practice" && practiceCard)}
@@ -393,16 +501,9 @@ export function CourseHub() {
         </section>
       )}
       {t(activeTab === "progress" && progressCard)}
-      {editor === "edit" && (
-        <Dialog title={t("编辑课程")} close={() => setEditor(null)}>
-          <CourseForm initial={course} onCancel={() => setEditor(null)} onSave={(edited) => {
-            updateData((previous) => ({
-              ...previous, courses: previous.courses.map((item) => item.id === edited.id ? edited : item),
-            }));
-            setEditor(null);
-          }} />
-        </Dialog>
-      )}
+      {isMathSample && <VertexReview />}
+      </div>
+      </section>
       {editor === "upload" && <UploadForm courseId={course.id} onClose={() => setEditor(null)} />}
       {editor === "attach" && <Dialog title={t("关联已有资料")} close={() => setEditor(null)}>
         <p className="muted">{t("选择尚未关联课程的资料。关联后仍可在学习空间中打开同一份文件。")}</p>

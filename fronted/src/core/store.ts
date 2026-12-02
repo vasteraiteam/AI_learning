@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { gradeSixUnits } from '../features/grade-six-maths'
 
 export interface Source { courseId?: string; materialId?: string; page?: number; noteId?: string; artifactId?: string; taskId?: string }
 export interface Profile { name: string; grade: string; school: string; region: string; city: string; curriculum: string; goal: string; miaStyle: string; miaLanguage: string; age: number }
@@ -11,6 +12,10 @@ export interface Task { id: string; title: string; body: string; done: boolean; 
 export interface GrowthRecord { id: string; title: string; body: string; kind: 'learning' | 'grade' | 'achievement' | 'activity' | 'portfolio' | 'goal' | 'reflection'; source?: Source; createdAt: string; recordDate?: string; origin?: 'manual' | 'ocr' | 'agent'; confirmed?: boolean; score?: string; term?: string; school?: string; curriculum?: string; year?: string; attachment?: { name: string; blobId: string } }
 export interface Proposal { id: string; title: string; body: string; kind: 'review' | 'archive'; status: 'pending' | 'running' | 'done' | 'rejected'; source?: Source; record?: Omit<GrowthRecord,'id'|'createdAt'>; createdAt: string; threadId?: string; error?: string }
 export interface Data {
+  gradeSixDemoInstalled?: boolean;
+  lastCourseUnits?: Record<string, string>;
+  lastCourseId?: string;
+  vertexClass?: { step: number; sentence?: number; phase: 'lesson' | 'quiz' | 'done'; marked: number[]; wrong: number[]; answers?: Record<number, number> };
   onboarded: boolean; profile: Profile; courses: Course[]; materials: Material[]; notes: Note[];
   projects: Project[]; artifacts: Artifact[]; tasks: Task[]; records: GrowthRecord[]; proposals: Proposal[];
   lastMaterialId?: string; dismissedCourseSuggestions?: string[]; quickTools: string[]; favoriteTools: string[]; connections: Record<string, boolean>;
@@ -44,10 +49,10 @@ export function demoData(): Data {
   const source = { courseId: 'biology', materialId: 'demo-photosynthesis', page: 3 }
   return {
     ...initialData(),
-    onboarded: true, profile: { ...initialData().profile, name: '小林', school: '示例学校', goal: '复习完植物的营养与能量' },
+    onboarded: true, gradeSixDemoInstalled: true, lastCourseId: 'grade-six-maths', profile: { ...initialData().profile, name: '小林', grade: '六年级', age: 12, school: '示例学校', goal: '学习六年级数学' },
     courses: [
-      { id: 'biology', title: '生物', category: '校内课程', description: '第 2 单元 · 植物的营养与能量', goal: '理解光合作用的主要阶段', units: ['2.1 叶片的结构', '2.2 光合作用', '2.3 影响光合作用的因素'], completedUnits: ['2.1 叶片的结构'], matched: true },
-      { id: 'maths', title: '数学', category: '校内课程', description: '第 1 单元 · 二次函数', goal: '掌握图像与应用', units: ['二次函数的图像', '顶点与对称轴', '实际应用'] },
+      { id: 'grade-six-maths', title: '六年级数学', category: '校内课程', description: '人教版 · 上下册示例', goal: '学习六年级数学', units: [...gradeSixUnits] },
+      { id: 'maths', title: '九年级数学', category: '校内课程', description: '第 1 单元 · 二次函数', goal: '掌握图像与应用', units: ['二次函数的图像', '顶点与对称轴', '实际应用'] },
       { id: 'english', title: '英语', category: '校内课程', description: '阅读与写作', goal: '完成英语阅读练习', units: ['课堂词汇', '短文阅读'] },
     ],
     materials: [{ id: 'demo-photosynthesis', title: '02 光合作用.pdf', courseId: 'biology', page: 3, pageCount: 5, size: 8900, createdAt, demoUrl: '/sample.pdf' }],
@@ -96,7 +101,20 @@ function readStored(): Data {
   try {
     const stored = localStorage.getItem(STORE_KEY)
     if (!stored) return initialData()
-    const value = JSON.parse(stored) as Data
+    let value = JSON.parse(stored) as Data
+    // Upgrade only the untouched built-in biology example; retain user-created courses and data.
+    const biology = value.courses.find(course => course.id === 'biology')
+    if (!value.gradeSixDemoInstalled && value.profile.school === '示例学校' && biology
+      && biology.title === '生物' && biology.description === '第 2 单元 · 植物的营养与能量'
+      && biology.units.join('|') === '2.1 叶片的结构|2.2 光合作用|2.3 影响光合作用的因素') {
+      value = { ...value, gradeSixDemoInstalled: true, lastCourseId: 'grade-six-maths',
+        courses: [
+          ...value.courses.filter(course => course.id !== 'biology' && course.id !== 'grade-six-maths'),
+          { id: 'grade-six-maths', title: '六年级数学', category: '校内课程', description: '人教版 · 上下册示例', goal: '学习六年级数学', units: [...gradeSixUnits] },
+        ],
+      }
+      localStorage.setItem(STORE_KEY, JSON.stringify(value))
+    }
     const recovered = value.proposals.filter(item => item.status === 'running').reduce((acc, item) => completeProposal(acc, item.id), value)
     if (recovered !== value) localStorage.setItem(STORE_KEY, JSON.stringify(recovered))
     return recovered

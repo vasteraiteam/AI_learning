@@ -1,0 +1,17 @@
+.grade-six-figure { width: min(100%, 420px); margin: 16px 0 0; padding: 12px; }
+.grade-six-figure svg { display: block; width: 100%; height: auto; }
+.grade-six-figure :is(path, rect, circle, ellipse) {
+  stroke-dasharray: 1;
+  animation: board-stroke 1250ms linear both;
+}
+.grade-six-figure :is(path, rect, circle, ellipse)[fill] {
+  animation: board-stroke 1250ms linear both, board-fill 350ms ease-out 950ms both;
+}
+.grade-six-figure text { animation: board-detail 350ms ease-out 950ms both; }
+.grade-six-figure svg[data-paused] * { animation-play-state: paused; }
+@keyframes board-stroke { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes board-detail { from { opacity: 0; } to { opacity: 1; } }
+@keyframes board-fill { from { fill-opacity: 0; } to { fill-opacity: 1; } }
+.grade-six-figure text { fill: #435956; stroke: none; font-size: 14px; }
+.grade-six-figure figcaption { color: #637b76; font-size: .8rem; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .grade-six-figure svg * { animation: none; stroke-dasharray: none; } }

@@ -108,6 +108,9 @@ progress::-moz-progress-bar { background:#8a68d6; border-radius:8px; }
 .search-dialog li a { display:flex; gap:8px; align-items:center; padding:9px 0; }
 .mia-fab { position:fixed; z-index:31; bottom:20px; right:31px; display:flex; align-items:center; justify-content:center; gap:8px; min-height:45px; padding:8px 18px; border:2px solid white; border-radius:999px; background:#5d40b4; color:white; font-weight:730; box-shadow:0 7px 20px #4d2bad35; }
 .mia-fab:hover { background:#52349e; }
+.mia-fab-movable { cursor:grab; touch-action:none; user-select:none; }
+.mia-fab-movable[data-dragging] { cursor:grabbing; }
+.mia-fab-movable > * { pointer-events:none; }
 #main-content { min-width:0; }
 @media (min-width:1050px) {
   .app-frame:has(.mia-dock) .app-body { margin-right:var(--mia-dock-width); }
