@@ -409,6 +409,13 @@ function ClassSession({ query }: { query: URLSearchParams }) {
             if (practiceAnswer === undefined || graded) return
             setGraded(true)
             setWritten(step.board)
+            if (practiceAnswer === lesson.correctIndex) {
+              updateData(current => ({
+                ...current,
+                courses: current.courses.map(course => course.id === courseId && !course.completedUnits?.includes(unit)
+                  ? { ...course, completedUnits: [...(course.completedUnits ?? []), unit] } : course),
+              }))
+            }
             readFeedback(practiceAnswer)
           }}>
             <fieldset disabled={graded} aria-label="请选择答案">

@@ -276,7 +276,8 @@ function ChapterWorkspace({ course, material, completeCount, knowledge = false }
   const section = chapter?.sections.find(item => item.unit === unit);
   const gradeOverview = gradeSix && unit ? gradeSixOverview[unit] : undefined;
   const chapterUnits = chapter?.sections.map(item => item.unit).filter(item => course.units.includes(item)) ?? [];
-  const otherUnits = gradeSix ? [] : course.units.filter(item => !chapterUnits.includes(item));
+  const groupedUnits = gradeSix ? gradeSixChapters.flatMap(group => group.units.map(([name]) => name)) : chapterUnits;
+  const otherUnits = gradeSix && knowledge ? [] : course.units.filter(item => !groupedUnits.includes(item));
   if (!unit) return <section className="card resource-card-pad"><p>{t("还没有学习单元，可在编辑课程时添加。")}</p></section>;
   const renderUnits = (units: string[]) => <ul>{units.map(item => <li key={item}>
         <button type="button" aria-pressed={item === unit} onClick={() => {
@@ -338,6 +339,38 @@ function ChapterWorkspace({ course, material, completeCount, knowledge = false }
   </section>;
 }
 
+function GradeSixMockTest({ course }: { course: Course }) {
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [submitted, setSubmitted] = useState(false);
+  const units = gradeSixChapters.flatMap(group => group.units.map(([unit]) => unit)
+    .filter(unit => course.units.includes(unit) && gradeSixLessons[unit]).slice(0, 1));
+  const score = units.filter(unit => answers[unit] === gradeSixLessons[unit].correctIndex).length;
+  return <form className="card resource-card-pad" onSubmit={event => {
+    event.preventDefault();
+    setSubmitted(true);
+  }}>
+    <h2>六年级数学模拟测试</h2>
+    {submitted && <p role="status">答对 {score}/{units.length} 题</p>}
+    {units.map(unit => {
+      const lesson = gradeSixLessons[unit];
+      return <fieldset key={unit} disabled={submitted}>
+        <legend>{lesson.question}</legend>
+        {lesson.options.map((option, index) => <label key={option} className="vertex-option">
+          <input type="radio" name={unit} required checked={answers[unit] === index}
+            onChange={() => setAnswers(current => ({ ...current, [unit]: index }))} /> {option}
+        </label>)}
+        {submitted && <p>{answers[unit] === lesson.correctIndex ? "正确。" : "回答有误。"}{lesson.answer}{" "}
+          <Link to={lessonClassPath(unit, "explain", false, course.id)}>回看{unit}讲解</Link>
+        </p>}
+      </fieldset>;
+    })}
+    {submitted ? <button type="button" className="btn" onClick={() => {
+      setAnswers({});
+      setSubmitted(false);
+    }}>再做一次</button> : <button className="btn primary">交卷</button>}
+  </form>;
+}
+
 export function CourseHub() {
   const data = useData();
   const { courseId } = useParams();
@@ -374,7 +407,11 @@ export function CourseHub() {
   const mathIds = new Set(mathChoices.map(item => item.id));
   const mathEntry = mathChoice ?? mathChoices.find(item => item.id === "grade-six-maths") ?? mathChoices[0];
   const mathGrades = [...new Set(mathChoices.map(item => item.grade))];
-  const switchMath = (id: string) => navigate("/courses/" + encodeURIComponent(id) + (search.size ? "?" + search.toString() : ""));
+  const switchMath = (id: string) => {
+    const next = new URLSearchParams(search);
+    next.delete("unit");
+    navigate("/courses/" + encodeURIComponent(id) + (next.size ? "?" + next.toString() : ""));
+  };
 
   const requestedTab = search.get("tab");
   const isMathSample = course.id === "maths" && course.units.includes("顶点与对称轴");
@@ -383,7 +420,12 @@ export function CourseHub() {
   const notes = data.notes.filter((item) => item.courseId === course.id);
   const artifacts = data.artifacts.filter((item) => item.courseId === course.id && ["flashcards", "quiz"].includes(item.toolId));
   const firstMaterial = materials.find((item) => item.id === data.lastMaterialId) ?? materials[0];
-  const completeCount = course.units.filter((unit) => course.completedUnits?.includes(unit)).length;
+  const gradeSixUnits = course.id === "grade-six-maths" ? course.units.filter(unit => gradeSixLessons[unit]) : [];
+  const lastUnit = data.lastCourseUnits?.[course.id];
+  const resumeUnit = gradeSixUnits.find(unit => unit === lastUnit)
+    ?? gradeSixUnits.find(unit => !course.completedUnits?.includes(unit)) ?? gradeSixUnits[0];
+  const completeCount = course.units.filter(unit => course.completedUnits?.includes(unit)
+    || isMathSample && unit === "顶点与对称轴" && data.vertexClass?.phase === "done").length;
   const percent = course.units.length ? Math.round(100 * completeCount / course.units.length) : 0;
   const learningModes = [
     { key: "path", label: "教材章节", description: "按课本顺序学习", Icon: BookOpen },
@@ -484,13 +526,16 @@ export function CourseHub() {
         ))}
       </nav>
       <div className="studio-book">
-      {isMathSample ? <VertexContinue /> : firstMaterial && <section className="study-resume" aria-label="继续学习">
+      {isMathSample ? <VertexContinue /> : resumeUnit ? <section className="study-resume" aria-label="继续学习">
+        <div><strong>继续学习</strong><span>{resumeUnit}</span></div>
+        <Link className="btn primary" to={lessonClassPath(resumeUnit, "explain", false, course.id)}>继续上课</Link>
+      </section> : firstMaterial && <section className="study-resume" aria-label="继续学习">
         <div><strong>继续学习</strong><span>{firstMaterial.title}</span></div>
         <Link className="btn primary" to={materialHref(firstMaterial.id, firstMaterial.page)}>继续阅读</Link>
       </section>}
       {(activeTab === "overview" || activeTab === "path") && <ChapterWorkspace key={course.id} course={course} material={firstMaterial} completeCount={completeCount} />}
       {activeTab === "knowledge" && <ChapterWorkspace key={course.id + "-knowledge"} course={course} material={firstMaterial} knowledge />}
-      {activeTab === "mock" && (isMathSample ? <VertexMockTest /> : <section className="card resource-card-pad"><h2>模拟测试</h2><p className="muted">这门课暂时没有模拟卷。</p><Link to="?tab=practice">查看课程练习</Link></section>)}
+      {activeTab === "mock" && (isMathSample ? <VertexMockTest /> : gradeSixUnits.length ? <GradeSixMockTest key={course.id} course={course} /> : <section className="card resource-card-pad"><h2>模拟测试</h2><p className="muted">这门课暂时没有模拟卷。</p><Link to="?tab=practice">查看课程练习</Link></section>)}
       {t(activeTab === "materials" && materialsCard)}
       {t(activeTab === "tutor" && tutorCard)}
       {t(activeTab === "practice" && practiceCard)}
