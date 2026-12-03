@@ -83,6 +83,15 @@ export function Collaboration() {
   useEffect(() => {
     if (restoring) return
     if (user) {
+      const challengeDestination = location.state?.workspace
+      if (user.role === 'student' && location.pathname === '/login' && typeof challengeDestination === 'string' && /^\/(?:ket|course)-challenge\/[a-f0-9]{48}$/.test(challengeDestination)) {
+        navigate(challengeDestination, { replace: true })
+        return
+      }
+      if (user.role === 'student' && location.pathname === '/login' && typeof challengeDestination === 'string' && /^\/courses\/[^/?]+(?:\?[^#]*)?$/.test(challengeDestination)) {
+        navigate(challengeDestination, { replace: true })
+        return
+      }
       const target = user.role === 'student' ? (location.pathname === '/classroom' ? '/classroom' : '/today') : '/' + user.role
       const destination = location.pathname === '/login' ? location.state?.workspace : location.pathname
       const page = user.role !== 'student' && workspaceSections[user.role].some(([id]) => workspacePath(user.role as 'teacher' | 'parent', id) === destination) ? destination : target

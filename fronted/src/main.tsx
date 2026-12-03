@@ -13,6 +13,8 @@ import { Growth, My, Settings } from './features/growth'
 import { Collaboration } from './features/collaboration'
 import { StudentEntry } from './features/student-entry'
 import { VertexClass } from './features/vertex-class'
+import { KetChallengePage } from './features/ket-challenge-page'
+import { CourseChallengePage } from './features/course-challenge-page'
 import './styles.css'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15_000 } } })
@@ -22,6 +24,8 @@ function App() {
   return <Routes>
     <Route path="/collaboration" element={<Collaboration />} />
     <Route path="/login" element={<Collaboration />} />
+    <Route path="/ket-challenge/:id" element={<KetChallengePage />} />
+    <Route path="/course-challenge/:id" element={<CourseChallengePage />} />
     <Route path="/student" element={<Navigate to="/today" replace />} />
     <Route path="/teacher/*" element={<Collaboration />} />
     <Route path="/parent/*" element={<Collaboration />} />
@@ -49,9 +53,15 @@ function App() {
   </Routes>
 }
 function CourseEntry() {
-  const { courses, lastCourseId } = useData()
+  const { courses, lastCourseId, courseFilters } = useData()
+  if (courseFilters && courses.some(item => item.id === courseFilters.courseId)) {
+    const { courseId, subject, grade, book } = courseFilters
+    const query = new URLSearchParams({ subject, grade })
+    if (book !== undefined) query.set('book', book)
+    return <Navigate to={'/courses/' + encodeURIComponent(courseId) + '?' + query} replace />
+  }
   const course = courses.find(item => item.id === lastCourseId) ?? courses[0]
-  return course ? <Navigate to={'/courses/' + encodeURIComponent(course.id)} replace /> : <Courses />
+  return course ? <Navigate to={'/courses/' + encodeURIComponent(course.id) + '?profile=1'} replace /> : <Courses />
 }
 const root = createRoot(document.getElementById('root')!)
 function boot() {

@@ -19,7 +19,9 @@ export function createCollaborationServer(databasePath = ':memory:') {
     CREATE TABLE IF NOT EXISTS guardian_relationships (id TEXT PRIMARY KEY, parent_id TEXT NOT NULL REFERENCES accounts(id), student_id TEXT NOT NULL REFERENCES accounts(id), status TEXT NOT NULL, share_feedback INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, UNIQUE(parent_id, student_id));
     CREATE TABLE IF NOT EXISTS guardian_events (id TEXT PRIMARY KEY, relationship_id TEXT NOT NULL REFERENCES guardian_relationships(id), actor_id TEXT NOT NULL REFERENCES accounts(id), action TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS guardian_goals (id TEXT PRIMARY KEY, parent_id TEXT NOT NULL REFERENCES accounts(id), student_id TEXT NOT NULL REFERENCES accounts(id), title TEXT NOT NULL, description TEXT NOT NULL, target_date TEXT, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS attachments (id TEXT PRIMARY KEY, assignment_id TEXT REFERENCES assignments(id), submission_id TEXT REFERENCES submissions(id), owner_id TEXT NOT NULL REFERENCES accounts(id), name TEXT NOT NULL, content BLOB NOT NULL);`)
+    CREATE TABLE IF NOT EXISTS attachments (id TEXT PRIMARY KEY, assignment_id TEXT REFERENCES assignments(id), submission_id TEXT REFERENCES submissions(id), owner_id TEXT NOT NULL REFERENCES accounts(id), name TEXT NOT NULL, content BLOB NOT NULL);
+    CREATE TABLE IF NOT EXISTS ket_challenges (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES accounts(id), level TEXT NOT NULL, owner_score INTEGER NOT NULL, created_at TEXT NOT NULL, recipient_id TEXT REFERENCES accounts(id), recipient_score INTEGER, completed_at TEXT);
+    CREATE TABLE IF NOT EXISTS course_challenges (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES accounts(id), subject TEXT NOT NULL, questions TEXT NOT NULL, owner_score INTEGER NOT NULL, created_at TEXT NOT NULL, recipient_id TEXT REFERENCES accounts(id), recipient_score INTEGER, completed_at TEXT);`)
   const hash = value => createHash('sha256').update(value).digest('hex')
   const text = (v, max = 200) => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= max ? v.trim() : null
   const send = (res, status, body, headers = {}) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers }); res.end(JSON.stringify(body)) }
@@ -60,6 +62,67 @@ export function createCollaborationServer(databasePath = ':memory:') {
       const user = account(req)
       if (!user) return send(res, 401, { error: 'unauthorized' })
       if (req.method === 'GET' && path === '/api/v1/me') return send(res, 200, user)
+      if (path === '/api/v1/course-challenges' && user.role === 'student') {
+        if (req.method === 'GET') return send(res, 200, db.prepare(`SELECT c.id,c.subject,c.owner_score AS ownerScore,c.recipient_score AS recipientScore,c.completed_at AS completedAt,a.name AS recipientName,json_array_length(c.questions) AS total FROM course_challenges c LEFT JOIN accounts a ON a.id=c.recipient_id WHERE c.owner_id=? ORDER BY c.created_at DESC LIMIT 100`).all(user.id))
+        if (req.method === 'POST') {
+          const b = await read(req), subject = text(b.subject, 80), q = b.questions
+          if (!subject || !Array.isArray(q) || !q.length || q.length > 30 || !Array.isArray(b.answers) || b.answers.length !== q.length || q.some((item, i) => !item || !text(item.question, 500) || !Array.isArray(item.options) || item.options.length < 2 || item.options.length > 6 || item.options.some(option => !text(option, 200)) || !Number.isInteger(item.answer) || item.answer < 0 || item.answer >= item.options.length || !Number.isInteger(b.answers[i]) || b.answers[i] < 0 || b.answers[i] >= item.options.length)) return send(res, 400, { error: 'invalid_input' })
+          const id = randomBytes(24).toString('hex'), score = q.filter((item, i) => item.answer === b.answers[i]).length
+          const questions = q.map(item => ({ question: item.question.trim(), options: item.options.map(option => option.trim()), answer: item.answer }))
+          db.prepare('INSERT INTO course_challenges (id,owner_id,subject,questions,owner_score,created_at) VALUES (?,?,?,?,?,?)').run(id, user.id, subject, JSON.stringify(questions), score, new Date().toISOString())
+          return send(res, 201, { id })
+        }
+      }
+      const courseChallengeMatch = path.match(/^\/api\/v1\/course-challenges\/([a-f0-9]{48})$/)
+      if (courseChallengeMatch && user.role === 'student') {
+        const c = db.prepare('SELECT c.*,a.name AS owner_name FROM course_challenges c JOIN accounts a ON a.id=c.owner_id WHERE c.id=?').get(courseChallengeMatch[1])
+        if (!c || (c.recipient_id && c.recipient_id !== user.id && c.owner_id !== user.id)) return send(res, 404, { error: 'not_found' })
+        const questions = JSON.parse(c.questions)
+        if (req.method === 'GET') return send(res, 200, { subject: c.subject, ownerName: c.owner_name, ownerScore: c.owner_score, recipientScore: c.recipient_score, completed: !!c.recipient_id, isOwner: c.owner_id === user.id, questions: questions.map(({ question, options }) => ({ question, options })) })
+        if (req.method === 'POST') {
+          if (c.owner_id === user.id) return send(res, 403, { error: 'own_challenge' })
+          if (c.recipient_id) return send(res, 409, { error: 'challenge_completed' })
+          const b = await read(req)
+          if (!Array.isArray(b.answers) || b.answers.length !== questions.length || b.answers.some((answer, i) => !Number.isInteger(answer) || answer < 0 || answer >= questions[i].options.length)) return send(res, 400, { error: 'invalid_input' })
+          const score = questions.filter((item, i) => item.answer === b.answers[i]).length
+          const result = db.prepare('UPDATE course_challenges SET recipient_id=?,recipient_score=?,completed_at=? WHERE id=? AND recipient_id IS NULL').run(user.id, score, new Date().toISOString(), c.id)
+          if (!result.changes) return send(res, 409, { error: 'challenge_completed' })
+          return send(res, 200, { score, ownerScore: c.owner_score, correctAnswers: questions.map(item => item.answer) })
+        }
+      }
+      if (path === '/api/v1/ket-challenges' && req.method === 'GET') {
+        if (user.role !== 'student') return send(res, 403, { error: 'forbidden' })
+        const rows = db.prepare(`SELECT c.id,c.level,c.owner_score AS ownerScore,c.created_at AS createdAt,c.recipient_score AS recipientScore,c.completed_at AS completedAt,a.name AS recipientName FROM ket_challenges c LEFT JOIN accounts a ON a.id=c.recipient_id WHERE c.owner_id=? ORDER BY c.created_at DESC LIMIT 50`).all(user.id)
+        return send(res, 200, rows)
+      }
+      if (path === '/api/v1/ket-challenges' && req.method === 'POST') {
+        if (user.role !== 'student') return send(res, 403, { error: 'forbidden' })
+        const b = await read(req), keys = b.level === 'A1' ? [0, 0, 1] : b.level === 'A2' ? [0, 1, 0] : null
+        if (!keys || !Array.isArray(b.answers) || b.answers.length !== keys.length || b.answers.some(x => !Number.isInteger(x) || x < 0 || x > 2)) return send(res, 400, { error: 'invalid_input' })
+        const id = randomBytes(24).toString('hex'), score = keys.filter((x, i) => b.answers[i] === x).length
+        db.prepare('INSERT INTO ket_challenges (id, owner_id, level, owner_score, created_at) VALUES (?,?,?,?,?)').run(id, user.id, b.level, score, new Date().toISOString())
+        return send(res, 201, { id })
+      }
+      const challengeMatch = path.match(/^\/api\/v1\/ket-challenges\/([a-f0-9]{48})$/)
+      if (challengeMatch) {
+        if (user.role !== 'student') return send(res, 403, { error: 'forbidden' })
+        const c = db.prepare('SELECT c.*,a.name AS owner_name FROM ket_challenges c JOIN accounts a ON a.id=c.owner_id WHERE c.id=?').get(challengeMatch[1])
+        if (!c) return send(res, 404, { error: 'not_found' })
+        if (req.method === 'GET') {
+          if (c.recipient_id && c.recipient_id !== user.id && c.owner_id !== user.id) return send(res, 404, { error: 'not_found' })
+          return send(res, 200, { level: c.level, ownerName: c.owner_name, ownerScore: c.owner_score, recipientScore: c.recipient_score, completed: !!c.recipient_id, isOwner: c.owner_id === user.id })
+        }
+        if (req.method === 'POST') {
+          if (c.owner_id === user.id) return send(res, 403, { error: 'own_challenge' })
+          if (c.recipient_id) return send(res, 409, { error: 'challenge_completed' })
+          const b = await read(req), keys = c.level === 'A1' ? [0, 0, 1] : [0, 1, 0]
+          if (!Array.isArray(b.answers) || b.answers.length !== keys.length || b.answers.some(x => !Number.isInteger(x) || x < 0 || x > 2)) return send(res, 400, { error: 'invalid_input' })
+          const score = keys.filter((x, i) => b.answers[i] === x).length
+          const result = db.prepare('UPDATE ket_challenges SET recipient_id=?, recipient_score=?, completed_at=? WHERE id=? AND recipient_id IS NULL').run(user.id, score, new Date().toISOString(), c.id)
+          if (!result.changes) return send(res, 409, { error: 'challenge_completed' })
+          return send(res, 200, { score, ownerScore: c.owner_score })
+        }
+      }
       if (req.method === 'POST' && path === '/api/v1/logout') { db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(req.headers.authorization.slice(7))); return send(res, 200, { ok: true }) }
       if (await textbookRoute(req, res, path, user)) return
       if (await familyRoute(req, res, path, user)) return

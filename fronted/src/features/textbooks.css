@@ -9,6 +9,5 @@
 .textbook-row select { max-width:210px }
 .textbook-entry { padding-top:14px; border-top:1px solid #edf0f5 }
 .textbook-entry summary { cursor:pointer; font-weight:600; margin-bottom:14px }
-.textbook-matches { margin-bottom:24px }
 .textbook-school-results { display:grid; gap:8px }
 @media(max-width:640px) { .textbook-fields { grid-template-columns:1fr } .textbook-row { flex-wrap:wrap } .textbook-row select { max-width:100%;width:100% } }

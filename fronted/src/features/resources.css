@@ -9,7 +9,6 @@
 .resource-banner p { margin:4px 0; }
 .resource-section-title { margin:15px 0 10px; }
 .resource-two-columns { display:grid; grid-template-columns:minmax(0,2.35fr) minmax(220px,1fr); gap:18px; align-items:start; }
-.resource-footer-cards { margin-top:18px; }
 .resource-stack { display:grid; gap:14px; min-width:0; }
 .resource-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:13px; }
 .resource-tile { min-width:0; display:grid; gap:8px; padding:13px; }
@@ -36,6 +35,11 @@
 .study-heading p { margin:4px 0 0; }
 .study-tabs { margin-bottom:12px; }
 .study-workspace { display:grid; grid-template-columns:minmax(150px, 1fr) minmax(0, 3fr); min-height:240px; }
+.ket-unit-list { list-style:none; padding:0; margin:0; }
+.ket-unit-list a { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px; border-radius:8px; }
+.ket-unit-list a[aria-current="page"] { background:#dce8ff; color:#244db5; font-weight:650; }
+.ket-unit-list small { display:block; margin-top:2px; }
+.ket-unit-list svg { flex:none; }
 .study-directory { padding:18px; border-inline-end:1px solid var(--line); }
 .study-directory h2, .study-review h2 { font-size:1rem; }
 .study-directory-heading { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; margin-bottom:8px; }
@@ -66,11 +70,31 @@
 .study-resume div { min-width:0; }
 .study-resume strong, .study-resume span { display:block; }
 .study-resume span { font-size:.88rem; margin-top:3px; overflow-wrap:anywhere; }
+.study-review-heading { color:inherit; text-decoration:none; }
+.study-review-heading:hover { text-decoration:underline; }
+.study-review-heading:focus-visible { outline:2px solid currentColor; outline-offset:3px; border-radius:2px; }
 .study-resume .btn { flex:none; }
+.study-shortcuts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:18px; }
+.study-shortcuts .study-resume { margin:0; min-width:0; flex-wrap:wrap; }
+.study-shortcuts:has(.study-challenge) { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.study-challenge { position:relative; }
+.study-challenge-modal { position:fixed; inset:0; z-index:30; display:grid; place-items:center; padding:20px; background:#10213c66; }
+.study-challenge-dialog { width:min(520px,100%); max-height:min(680px,calc(100vh - 40px)); overflow:auto; padding:20px; background:#fff; border:1px solid var(--line); border-radius:16px; box-shadow:0 18px 50px #13294733; }
+.study-challenge-dialog h2 { margin:0; }
+.study-challenge-dialog .title-row { align-items:center; }
+.icon-button { display:grid; place-items:center; width:34px; height:34px; padding:0; border:1px solid var(--line); border-radius:50%; background:#fff; color:inherit; cursor:pointer; }
+@media (min-width: 601px) and (max-width: 1100px) {
+  .study-shortcuts:has(.study-challenge) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 600px) {
+  .study-shortcuts { grid-template-columns:1fr; }
+  .study-shortcuts:has(.study-challenge) { grid-template-columns:1fr; }
+  .study-shortcuts .study-resume { flex-wrap:wrap; padding:10px; }
+}
 .study-review { margin-top:14px; }
 .study-review a > span:last-child { flex:none; font-size:.8rem; }
 .course-studio {
-  background:radial-gradient(ellipse at 22% 0%,#cdeaff,transparent 65%), linear-gradient(155deg,#edf6ff,#dae8fc);
+  background:#edf6ff;
   color:#182c4f;
   border-radius:24px;
 }
@@ -167,9 +191,7 @@
 .resource-tabs > * { flex:none; white-space:nowrap; min-height:40px; border-bottom:2px solid transparent; color:var(--muted); padding:6px 2px; }
 .resource-tabs [aria-current],.resource-tabs [aria-selected=true],.resource-tabs .active { color:var(--purple); border-bottom-color:#8765d0; font-weight:720; }
 .courses-page > section { margin-top: 26px; }
-.course-extra { margin-top: 24px; }
-.course-extra > summary, .course-form-details > summary { cursor: pointer; color: var(--muted); font-weight: 650; padding: 12px 0; }
-.course-extra[open] > summary { margin-bottom: 8px; }
+.course-form-details > summary { cursor: pointer; color: var(--muted); font-weight: 650; padding: 12px 0; }
 .course-form-details > label { display: grid; gap: 6px; margin: 12px 0; }
 .course-more { flex: none; display: flex; align-items: center; }
 .course-more > summary { cursor: pointer; white-space: nowrap; color: var(--muted); padding: 6px 2px; }

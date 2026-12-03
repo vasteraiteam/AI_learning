@@ -2,7 +2,9 @@ import { t } from '../core/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowUp, BookOpen, Camera, Check, ChevronRight, ClipboardPaste, Clock3, FileText, Layers, Link2, ListChecks, Mic, Network, Plus, SlidersHorizontal, Sparkles, Star, Upload, X } from 'lucide-react'
-import { materialHref, newId, noteHref, updateData, useData, type Artifact, type Source } from '../core/store'
+import { completeCourseReview, loadPdf, materialHref, newId, noteHref, recordCoursePractice, setCourseReviewItems, updateData, useData, type Artifact, type Source } from '../core/store'
+import { addLearningEvidence } from '../core/learning-memory'
+import { openPdf } from './pdf'
 import { useMia } from './mia'
 import { requestDemo } from '../core/demo-api'
 import './tools.css'
@@ -174,6 +176,7 @@ function ToolRunForm({ tool, params }: { tool: Tool; params: URLSearchParams }) 
   const page = material && (!material.kind || material.kind === 'pdf') ? Math.max(1, Math.min(material.pageCount || 1, material.id === initialMaterial && explicitPage > 0 ? explicitPage : material.page)) : undefined
   const isNote = tool.id === 'summary' || tool.id === 'notes'
   const isPhoto = tool.id === 'photo'
+  const isPractice = tool.id === 'flashcards' || tool.id === 'quiz'
 
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url) }, [photo])
   useEffect(() => () => request.current?.abort(), [])
@@ -192,6 +195,33 @@ function ToolRunForm({ tool, params }: { tool: Tool; params: URLSearchParams }) 
     setResult(undefined)
     const source = { courseId: course?.id, materialId: material?.id, page, noteId: requestedNote?.id }
     try {
+      if (isPractice) {
+        let excerpt = requestedNote ? input.trim() : material?.content?.trim() || ''
+        if (!excerpt && material && page) {
+          const pdfInput = material.demoUrl ?? await (await loadPdf(material.id))?.arrayBuffer()
+          if (!pdfInput) throw new Error('无法打开 PDF，请重新添加资料。')
+          const pdf = await openPdf(pdfInput, controller.signal)
+          try {
+            const content = await (await pdf.getPage(page)).getTextContent()
+            excerpt = content.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('')
+          } finally {
+            await pdf.destroy()
+          }
+        }
+        controller.signal.throwIfAborted()
+        const sentences = [...new Set((excerpt || input).split(/[。！？!?\n]+/).map(line => line.trim()).filter(line => line.length >= 8))].slice(0, 8)
+        if (!sentences.length) throw new Error('没有读到足够的文字，请选择有文字的 PDF 页面或粘贴学习内容。')
+        const content = sentences.map(sentence => {
+          const split = sentence.match(/^(.{3,}?)[：:](.+)$/)
+          if (split) return `写出「${split[1]}」的含义。\n答案：${split[2].trim()}`
+          const start = Math.floor(sentence.length / 2)
+          const answer = sentence.slice(start)
+          return `补全原文：${sentence.slice(0, start)}____\n答案：${answer}`
+        }).join('\n\n')
+        setResult({ title: (requestedNote?.title || material?.title || course?.title || '学习内容') + ' · ' + tool.title, content })
+        setResultSource(source)
+        return
+      }
       const response = await requestDemo('/api/generate', {
         toolId: tool.id, title: requestedNote?.title || material?.title.replace(/\.pdf$/i, '') || course?.title, input: input.trim(), courseName: course?.title,
         materialTitle: material?.title, page, fileName: photo?.file.name,
@@ -203,8 +233,8 @@ function ToolRunForm({ tool, params }: { tool: Tool; params: URLSearchParams }) 
         setResult(next)
         setResultSource(source)
       }
-    } catch {
-      if (!controller.signal.aborted) setError('生成失败。你的输入已保留，可重试。')
+    } catch (error) {
+      if (!controller.signal.aborted) setError(isPractice && error instanceof Error ? error.message : '生成失败。你的输入已保留，可重试。')
     } finally {
       if (request.current === controller) {
         request.current = null
@@ -249,7 +279,7 @@ function ToolRunForm({ tool, params }: { tool: Tool; params: URLSearchParams }) 
     <Link className="tool-action-link" to="/tools">{t("← 返回工具库")}</Link>
     <header className="title-row">
       <div><span className="eyebrow">TOOLS · {t(tool.group)}</span><h1>{t(tool.title)}</h1><p className="muted">{t(tool.description)}</p></div>
-      {tool.id !== 'focus' && <span className="badge">{t("模拟服务")}</span>}
+      {tool.id !== 'focus' && !isPractice && <span className="badge">{t("模拟服务")}</span>}
     </header>
     {tool.id === 'focus' ? <FocusTimer /> : tool.id === 'tutor' ? <section className="card tool-form">
       <h2>{t("开始辅导")}</h2><button type="button" className="btn primary" onClick={() => mia.open({ courseId: course?.id, materialId: material?.id, page })}>{t("打开文字 Tutor")}</button>
@@ -281,14 +311,14 @@ function ToolRunForm({ tool, params }: { tool: Tool; params: URLSearchParams }) 
               setCourseId(selected?.courseId ?? '')
             }}><option value="">{t("不使用文件")}</option>{data.materials.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
             {material && <div className="tool-context">{page && <span className="badge">{t("第 ")}{t(page)}{t(" 页")}</span>}<Link className="tool-action-link" to={materialHref(material.id, page)}>{t("查看原资料 ↗")}</Link></div>}
-            {material && <small className="muted">{t("当前为模拟生成，不会读取所选资料的内容；可在下方输入学习内容。")}</small>}
+            {material && <small className="muted">{isPractice ? '从文本或当前 PDF 页提取内容生成填空题。图片和扫描件可手动粘贴文字。' : t("当前为模拟生成，不会读取所选资料的内容；可在下方输入学习内容。")}</small>}
           </>}
           <label>{t("关联课程 ")}<select disabled={busy || Boolean(material?.courseId)} value={courseId} onChange={(event) => setCourseId(event.target.value)}>
             <option value="">{t("暂不关联")}</option>{data.courses.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
           </select></label>
           <label>{t(isPhoto ? '题目内容或补充说明' : '学习内容或补充说明')}<textarea disabled={busy} value={input} onChange={(event) => setInput(event.target.value)} placeholder={isPhoto ? t('输入题目，或说明希望如何讲解')  : t('粘贴一段内容，或说明你想重点复习什么')} /></label>
           <div className="inline-buttons">
-            <button className="btn primary" type="button" disabled={busy} onClick={() => void generate()}><Sparkles size={16} />{t(busy ? '正在生成…' : '生成模拟结果')}</button>
+            <button className="btn primary" type="button" disabled={busy} onClick={() => void generate()}><Sparkles size={16} />{t(busy ? '正在生成…' : isPractice ? tool.title : '生成模拟结果')}</button>
             {busy && <button className="btn" type="button" onClick={cancel}>{t("取消生成")}</button>}
           </div>
           {error && <p role="alert">{t(error)}</p>}
@@ -356,31 +386,39 @@ export function ArtifactPage() {
 }
 
 function ArtifactDetail({ artifact }: { artifact: Artifact }) {
+  const [search] = useSearchParams()
   const data = useData()
   const mia = useMia()
-  const [cardIndex, setCardIndex] = useState(0)
+  const [cardIndex, setCardIndex] = useState(() => {
+    const index = Number(search.get('card'))
+    return Number.isSafeInteger(index) && index >= 0 ? index : 0
+  })
   const [answerVisible, setAnswerVisible] = useState(false)
   const [editing, setEditing] = useState(false)
   const [editedTitle, setEditedTitle] = useState(artifact.title)
   const [editedBody, setEditedBody] = useState(artifact.body)
   const [draftAnswer, setDraftAnswer] = useState('')
+  const [checked, setChecked] = useState<boolean>()
   const cards = makeCards(artifact.body)
   const activeIndex = cards.length ? Math.min(cardIndex, cards.length - 1) : 0
   const card = cards[activeIndex]
   const isPractice = artifact.toolId === 'flashcards' || artifact.toolId === 'quiz'
   const course = data.courses.find((item) => item.id === artifact.courseId)
+  const reviewId = 'artifact:' + artifact.id + ':' + activeIndex
+  const inReview = course?.reviewItems?.some(item => item.id === reviewId)
   const source = { ...artifact.source, artifactId: artifact.id, courseId: artifact.courseId ?? artifact.source?.courseId }
 
   function go(offset: number) {
     setCardIndex(activeIndex + offset)
     setAnswerVisible(false)
     setDraftAnswer('')
+    setChecked(undefined)
   }
 
   return <>
     <Link className="tool-action-link" to="/space">{t("← 返回学习空间")}</Link>
     <header className="title-row">
-      <div><span className="eyebrow">TOOLS · {getTool(artifact.toolId)?.title ?? t('学习产物')}</span><h1>{artifact.title}</h1><p className="muted">{course?.title ?? t('个人学习')}{t(" · 模拟 AI 生成 · 已保存到本机")}</p></div>
+      <div><span className="eyebrow">TOOLS · {getTool(artifact.toolId)?.title ?? t('学习产物')}</span><h1>{artifact.title}</h1><p className="muted">{course?.title ?? t('个人学习')}{isPractice ? ' · 已保存到本机' : t(" · 模拟 AI 生成 · 已保存到本机")}</p></div>
       {!editing && <button className="btn" type="button" onClick={() => { setEditedTitle(artifact.title); setEditedBody(artifact.body); setEditing(true) }}>{t("编辑产物")}</button>}
     </header>
     <div className="tool-run-grid">
@@ -400,8 +438,23 @@ function ArtifactDetail({ artifact }: { artifact: Artifact }) {
           <div className="tool-card-face">
             <p>{t(card.prompt)}</p>
             {artifact.toolId === 'quiz' && card.answer && <label>{t("我的答案 ")}<input value={draftAnswer} onChange={(event) => setDraftAnswer(event.target.value)} placeholder={t("先写下自己的答案")} /></label>}
+            {artifact.toolId === 'quiz' && card.answer && course && <><button type="button" className="btn primary" disabled={!draftAnswer.trim() || checked !== undefined} onClick={() => {
+              const normalize = (value: string) => value.trim().normalize('NFKC').replace(/\s+/g, '').toLowerCase()
+              const correct = normalize(draftAnswer) === normalize(card.answer)
+              setChecked(correct)
+              addLearningEvidence([{ courseId: course.id, level: '课程', knowledge: artifact.title, source: 'practice', question: card.prompt, correct }])
+              recordCoursePractice(course.id)
+              if (correct) setCourseReviewItems(course.id, [], [reviewId])
+              else setCourseReviewItems(course.id, [{ id: reviewId, title: card.prompt, href: '/tools/artifacts/' + encodeURIComponent(artifact.id) + '?card=' + activeIndex }])
+            }}>检查答案</button>{checked !== undefined && <p role="status">{checked ? '答案匹配，已完成该题复习。' : '答案与参考答案不完全一致，已加入待复习。'}此处按文字精确匹配，请结合参考答案判断。</p>}</>}
             {card.answer && <button type="button" className="btn soft" onClick={() => setAnswerVisible((visible) => !visible)}>{t(answerVisible ? '隐藏答案' : '显示答案')}</button>}
             {answerVisible && card.answer && <p><strong>{t("参考答案")}</strong><br />{card.answer}</p>}
+            {course && <button type="button" className="btn soft" onClick={() => {
+              if (inReview) completeCourseReview(course.id, reviewId)
+              else setCourseReviewItems(course.id, [{
+                id: reviewId, title: card.prompt, href: '/tools/artifacts/' + encodeURIComponent(artifact.id) + '?card=' + activeIndex,
+              }])
+            }}>{inReview ? '完成复习' : '加入待复习'}</button>}
           </div>
           <div className="inline-buttons"><button type="button" className="btn" disabled={activeIndex === 0} onClick={() => go(-1)}>{t("上一题")}</button><button type="button" className="btn" disabled={activeIndex === cards.length - 1} onClick={() => go(1)}>{t("下一题")}</button></div>
         </> : <div className="tool-result-text">{artifact.body}</div>}

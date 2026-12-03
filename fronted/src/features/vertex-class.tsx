@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Mic, MicOff } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { updateData, useData } from '../core/store'
+import { CourseChallenge } from './course-activity'
+import { recordCoursePractice, setCourseReviewItems, todayKey, updateData, useData } from '../core/store'
 import type { Data } from '../core/store'
 import { lessonActivities, quadraticLessons } from './course-lessons'
 import type { LessonActivity } from './course-lessons'
@@ -10,11 +11,22 @@ import { gradeSixChapters } from './grade-six-maths'
 import { GradeSixFigure } from './grade-six-figure'
 import { ClassroomPlot } from './classroom-plot'
 import { classroomGuidance } from './classroom-guidance'
+import { CircleAreaClass } from './circle-area-class'
+import { ketVoiceLessons } from './ket-voice-lessons'
+import { isKetCourse, ketOutlines } from './ket-outline'
+import { ClassroomDirectory } from './classroom-directory'
+import { knowledgeEvidence, knowledgeStatus } from '../core/learning-memory'
+import { ketTenseKnowledge } from './ket-learning-memory'
 import './vertex-class.css'
 
 export const vertexPath = '/courses/maths/lessons/vertex'
-export function lessonClassPath(unit: string, activity: LessonActivity, knowledge: boolean, courseId = "maths") {
-  return vertexPath + '?' + new URLSearchParams({ unit, activity, tab: knowledge ? 'knowledge' : 'path', course: courseId })
+export function lessonClassPath(unit: string, activity: LessonActivity, knowledge: boolean, courseId = "maths", filters?: URLSearchParams) {
+  const query = new URLSearchParams({ unit, activity, tab: knowledge ? 'knowledge' : 'path', course: courseId })
+  for (const key of ['profile', 'subject', 'grade', 'book']) {
+    const value = filters?.get(key)
+    if (value != null) query.set(key, value)
+  }
+  return vertexPath + '?' + query
 }
 
 const directory = '/courses/maths?tab=path'
@@ -51,14 +63,35 @@ export function VertexClass() {
 
 function ClassSession({ query }: { query: URLSearchParams }) {
   const data = useData()
+  const ketLevel = query.get('ket')
+  const ketCourse = data.courses.find(course => course.id === query.get('course') && isKetCourse(course.title))
+  const ket = ketCourse && (ketLevel === 'A1' || ketLevel === 'A2') ? ketVoiceLessons[ketLevel] : undefined
+  const [ketIndex, setKetIndex] = useState(0)
+  const [ketReply, setKetReply] = useState('')
+  const ketSteps = ket && (query.get('review') === '1' ? ket.reviewSteps : ket.steps)
+  const ketStep = ketSteps?.[ketIndex]
+  const ketUsedHint = useRef(false)
+  const ketActivity = query.get('activity')
+  const ketTeaching = ketActivity === 'explain' || ketActivity === 'example'
+  const ketTeachingText = ketStep && (ketActivity === 'explain'
+    ? ketStep.feedback.replace(/^Good\. /, '')
+    : ketStep.prompt + ' ' + ketStep.pattern.split(' / ')[0])
+  const ketIntroduced = useRef(false)
   const unit = query.get('unit') ?? ''
   const courseId = query.get('course') === 'grade-six-maths' ? 'grade-six-maths' : 'maths'
   const activity = lessonActivities.find(item => item.id === query.get('activity'))
   const lesson = activity ? (courseId === 'grade-six-maths' ? gradeSixLessons[unit] : quadraticLessons[unit]) : undefined
-  const returnPath = lesson ? '/courses/' + courseId + '?' + new URLSearchParams({
+  const returnQuery = new URLSearchParams({
     tab: query.get('tab') === 'knowledge' ? 'knowledge' : 'path', unit,
-  }) : directory
+  })
+  for (const key of ['profile', 'subject', 'grade', 'book']) {
+    const value = query.get(key)
+    if (value !== null) returnQuery.set(key, value)
+  }
+  const returnPath = ket && ketCourse && ketLevel ? '/courses/' + encodeURIComponent(ketCourse.id) + '?' + new URLSearchParams({ level: ketLevel, unit: ket.unit, grade: query.get('grade') ?? '', tab: returnQuery.get('tab') ?? 'path' }) : lesson ? '/courses/' + courseId + '?' + returnQuery : directory
   const practice = activity?.id === 'practice'
+  const adaptive = courseId === 'grade-six-maths' && unit === '圆的面积' && practice
+  const adaptiveVoice = useRef<(text: string) => void>(() => {})
   const example = activity?.id === 'example'
   const progress = data.vertexClass ?? initial
   const reviewParam = query.get('step')
@@ -70,11 +103,11 @@ function ClassSession({ query }: { query: URLSearchParams }) {
     script: practice ? lesson.question : example ? lesson.example : lesson.explanation,
   } : steps[index]
   const [practiceAnswer, setPracticeAnswer] = useState<number>()
-  const [directoryOpen, setDirectoryOpen] = useState(() => window.matchMedia('(min-width: 701px)').matches)
   const [graded, setGraded] = useState(false)
   const [mode, setMode] = useState('已暂停')
   const [mic, setMic] = useState<'off' | 'on' | 'closing'>('off')
   const [error, setError] = useState('')
+  const [playbackError, setPlaybackError] = useState('')
   const [draftAnswers, setAnswers] = useState<Record<number, number>>({})
   const answers = progress.answers ?? draftAnswers
   const result = Boolean(progress.answers)
@@ -98,6 +131,8 @@ function ClassSession({ query }: { query: URLSearchParams }) {
     ? writtenFeedback.length / (5 + (lesson?.answer.length ?? 0))
     : Math.min(1, Math.max(0, (written.length - step.board.length) / step.script.length))
   const finishVoiceTurn = useRef<(text: string) => void>(() => {})
+  const stopRecognition = useRef<(() => void) | null>(null)
+  const [heard, setHeard] = useState('')
 
   const stopReveal = useCallback(() => {
     window.clearInterval(revealTimer.current)
@@ -121,14 +156,28 @@ function ClassSession({ query }: { query: URLSearchParams }) {
 
   function speak(text: string, status: string, onComplete?: () => void, reveal?: (length: number) => void, onUnavailable?: () => void) {
     stopAudio()
-    if (!window.speechSynthesis) {
+    const synthesis = window.speechSynthesis
+    if (ket) setPlaybackError('')
+    if (!synthesis || !window.SpeechSynthesisUtterance) {
       setMode('请阅读字幕')
+      if (ket) setPlaybackError('当前浏览器不支持语音播放。')
       onUnavailable?.()
       return
     }
     const next = new SpeechSynthesisUtterance(text)
     autoplayBlocked.current = false
-    next.lang = 'zh-CN'
+    next.lang = ket ? 'en-GB' : 'zh-CN'
+    if (ket) {
+      const englishVoices = synthesis.getVoices().filter(voice => /^en(?:-|$)/i.test(voice.lang))
+      const voice = englishVoices.find(voice => voice.localService && voice.lang.toLowerCase() === 'en-gb')
+        ?? englishVoices.find(voice => voice.localService)
+        ?? englishVoices.find(voice => voice.lang.toLowerCase() === 'en-gb')
+        ?? englishVoices[0]
+      if (voice) {
+        next.voice = voice
+        next.lang = voice.lang
+      }
+    }
     utterance.current = next
     setMode(status)
     if (reveal) {
@@ -164,9 +213,45 @@ function ClassSession({ query }: { query: URLSearchParams }) {
       utterance.current = null
       autoplayBlocked.current = event.error === 'not-allowed'
       setMode('请阅读字幕')
+      if (ket) {
+        setPlaybackError(event.error === 'not-allowed' ? '请点击「播放老师语音」开启声音。'
+          : /^(language-unavailable|voice-unavailable|synthesis-unavailable)$/.test(event.error)
+            ? '浏览器无法使用英语语音，请检查系统是否已安装英语语音后重试。'
+            : '老师语音播放失败，请重试。')
+      }
       onUnavailable?.()
     }
-    window.speechSynthesis.speak(next)
+    synthesis.speak(next)
+  }
+
+  function playKetStep(index: number) {
+    const current = ketSteps?.[index]
+    if (!current) {
+      setMode('播放结束')
+      return
+    }
+    setKetIndex(index)
+    const text = ketActivity === 'explain' ? current.feedback.replace(/^Good\. /, '')
+      : ketActivity === 'example' ? current.prompt + ' ' + current.pattern.split(' / ')[0]
+      : current.prompt
+    speak(text, ketTeaching ? '老师讲解中' : '老师提问中', () => {
+      if (ketTeaching) playKetStep(index + 1)
+      else setMode('等待作答')
+    })
+  }
+
+  function playKetOpening() {
+    if (!ket || !ketStep) return
+    if (ketIntroduced.current) {
+      playKetStep(ketIndex)
+      return
+    }
+    const evidence = ketCourse && ketLevel === 'A2' ? knowledgeEvidence(data, ketCourse.id, ketLevel, ketTenseKnowledge) : []
+    const reminder = evidence.length >= 2 && knowledgeStatus(evidence) === '建议巩固' ? ' We will also revisit the difference between habits and actions happening now.' : ''
+    speak("Hello! I'm Mia. Today we're learning about " + ket.title.split(' · ')[0] + '.' + reminder + " Let's get started.", '老师开场中', () => {
+      ketIntroduced.current = true
+      playKetStep(ketIndex)
+    })
   }
 
   function readStep(start = lessonSentence.current) {
@@ -240,19 +325,21 @@ function ClassSession({ query }: { query: URLSearchParams }) {
   function ask(raw: string, afterAnswer?: () => void) {
     const question = raw.trim()
     if (!question) return
-    if (guideLines && !guideFinished.current) {
-      if (/继续|下一步|看解法/.test(question)) readGuide(Math.min(guideIndex + 1, guideLines.length - 1))
-      else speak(guideLines[guideIndex], '老师引导中', afterAnswer, undefined, afterAnswer)
-      return
-    }
     if (/^((请|老师)[，, ]*)?(继续(讲|上课)?|接着讲)[。！! ]*$/.test(question)) {
       readStep()
       return
     }
     if (lesson) {
-      const answer = practice && !graded
-        ? '先试着选一个答案。提交后，我们一起看解题思路。'
-        : practice ? lesson.answer : step.script
+      let answer = '我听到了。你是卡在题目条件、公式的用法，还是这一步的计算？可以说一下你已经想到哪一步。'
+      if (unit === '圆的面积') {
+        if (/换.{0,4}例|举例/.test(question)) {
+          answer = '想象一个直径十厘米的圆形纸片。从圆心到纸边有多远？先找到那段距离，再想想面积公式需要什么。'
+        } else if (/直径|半径|除以.?二/.test(question)) {
+          answer = '直径是从圆的一边穿过圆心到另一边。把它在圆心处分成两段，每段就是一条半径。比如直径十厘米，半径是多少？'
+        } else if (/平方|公式|圆周率/.test(question)) {
+          answer = '平方表示把半径乘自己。半径五厘米时，先算五乘五，再乘圆周率。你可以试着说说面积应该用什么单位。'
+        }
+      }
       speak(answer, '老师回答中', afterAnswer, undefined, afterAnswer)
       return
     }
@@ -262,12 +349,48 @@ function ClassSession({ query }: { query: URLSearchParams }) {
     if (mark) answer = '已把这一步加入待复习。'
     else if (/换.{0,4}例|举例/.test(question)) answer = '试试 y 等于 x 加四的平方再加七。先想什么数加四等于零。答案是负四，所以顶点是负四、七。'
     else if (/负二|负2|变号|加二|加2|符号/.test(question) && index === 1) answer = '看板书里的 x 加二。顶点处平方项要等于零，所以 x 加二等于零，两边减二得到 x 等于负二。'
-    else if (/顶点|对称轴|平方|为什么|不懂/.test(question)) answer = step.script
+    else if (/对称轴/.test(question)) answer = '先找让括号等于零的 x。抛物线左右对称，经过顶点的竖线就是对称轴。'
+    else if (/顶点|平方/.test(question)) answer = '想想平方项最小能到多少。当它等于零时，括号外剩下的常数就是顶点的纵坐标。'
     speak(answer, '老师回答中', afterAnswer, undefined, afterAnswer)
   }
 
   useEffect(() => {
     finishVoiceTurn.current = text => {
+      if (ket) {
+        setMode('等待作答')
+        if (!ketStep) return
+        if (!text.trim() || ketTeaching || !ketIntroduced.current) {
+          playKetOpening()
+          return
+        }
+        const repeat = /\b(repeat|again|pardon)\b/i.test(text)
+        const help = /\b(help|example|hint|what does|how do)\b/i.test(text)
+        const correct = !repeat && !help && ketStep.accepts.test(text)
+        const next = correct ? ketSteps?.[ketIndex + 1] : undefined
+        if (!correct) ketUsedHint.current = true
+        const reply = repeat ? ketStep.prompt
+          : help ? 'Try this pattern. ' + ketStep.pattern
+          : correct ? ketStep.feedback + (next ? ' ' + next.prompt : ' You have finished the practice.')
+          : 'Try an answer using this pattern. ' + ketStep.pattern
+        setKetReply(reply)
+        if (correct) setKetIndex(ketIndex + 1)
+        if (correct && !next && ketCourse && ketLevel && ket) {
+          recordCoursePractice(ketCourse.id)
+          const id = 'ket:' + ketLevel + ':' + ket.unit
+          const previous = ketCourse.reviewItems?.find(item => item.id === id)
+          const interval = query.get('review') === '1' && !ketUsedHint.current ? Math.min(14, Math.max(3, (previous?.interval ?? 1) * 2)) : 1
+          const due = new Date()
+          due.setDate(due.getDate() + interval)
+          setCourseReviewItems(ketCourse.id, [{ id, title: 'Unit ' + ket.unit + ' · ' + ket.title, href: returnPath, dueDate: todayKey(due), interval, usedHint: ketUsedHint.current }])
+        }
+        speak(reply, '老师回答中', () => setMode(correct && !next ? '练习完成' : '等待作答'))
+        return
+      }
+      if (adaptive) {
+        setMode('等待作答')
+        if (text.trim()) adaptiveVoice.current(text)
+        return
+      }
       if (text.trim()) ask(text, resumeLesson)
       else resumeLesson()
     }
@@ -275,9 +398,7 @@ function ClassSession({ query }: { query: URLSearchParams }) {
 
   function toggleMic() {
     if (speech.current) {
-      setMic('closing')
-      setMode('正在处理语音')
-      speech.current.stop()
+      stopRecognition.current?.()
       return
     }
     const browser = window as Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }
@@ -288,14 +409,31 @@ function ClassSession({ query }: { query: URLSearchParams }) {
     }
     const recognition = new Constructor()
     const transcript: string[] = []
-    recognition.lang = 'zh-CN'
+    const previousSegments: string[] = []
+    recognition.lang = ket ? 'en-GB' : 'zh-CN'
     recognition.continuous = true
+    let closingTimer: number | undefined
     function finish(message = '') {
       if (speech.current !== recognition) return
+      window.clearTimeout(closingTimer)
       speech.current = null
+      stopRecognition.current = null
       setMic('off')
-      setError(message)
-      finishVoiceTurn.current(transcript.join(' '))
+      const text = [...previousSegments, ...transcript].join(' ').trim()
+      setHeard(text)
+      setError(message || (text ? '' : '没有听清，请重新开麦再说一遍。'))
+      finishVoiceTurn.current(text)
+    }
+    stopRecognition.current = () => {
+      if (closingTimer !== undefined) return
+      setMic('closing')
+      setMode('正在处理语音')
+      closingTimer = window.setTimeout(() => {
+        if (speech.current !== recognition) return
+        finish()
+        recognition.abort()
+      }, 1800)
+      try { recognition.stop() } catch { finish() }
     }
     recognition.onspeechstart = () => {
       if (speech.current === recognition) setMode('正在听')
@@ -305,12 +443,20 @@ function ClassSession({ query }: { query: URLSearchParams }) {
       for (let i = event.resultIndex; i < event.results.length; i++) {
         transcript[i] = event.results[i][0].transcript
       }
+      setHeard([...previousSegments, ...transcript].join(' ').trim())
     }
     recognition.onerror = event => {
+      if (event.error === 'no-speech' && closingTimer === undefined) return
       finish(event.error === 'not-allowed' ? '请在浏览器中允许麦克风权限，再重新开麦。'
         : event.error === 'no-speech' ? '' : '语音连接中断，请重新开麦。')
     }
-    recognition.onend = () => finish()
+    recognition.onend = () => {
+      if (speech.current !== recognition) return
+      if (closingTimer !== undefined) { finish(); return }
+      previousSegments.push(...transcript)
+      transcript.length = 0
+      try { recognition.start() } catch { finish('语音连接中断，请重新开麦。') }
+    }
     try {
       speech.current = recognition
       recognition.start()
@@ -318,8 +464,10 @@ function ClassSession({ query }: { query: URLSearchParams }) {
       setMic('on')
       setMode('正在听')
       setError('')
+      setHeard('')
     } catch {
       speech.current = null
+      stopRecognition.current = null
       setError('无法启动语音识别，请重新开麦。')
     }
   }
@@ -345,16 +493,64 @@ function ClassSession({ query }: { query: URLSearchParams }) {
     : [{ title: '二次函数', units: (course?.units ?? []).filter(name => quadraticLessons[name]) }]
 
   useEffect(() => {
-    if (!quiz && canTeach) readStep()
+    if (!ket && !quiz && canTeach && !adaptive) readStep()
     // Start on entry and when the sample advances to the next step.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, quiz, canTeach])
+  }, [index, quiz, canTeach, adaptive, ket])
 
-  if (activity || query.has('unit') || query.has('activity')) {
+  useEffect(() => {
+    if (ket) playKetOpening()
+    // Play the opening once for each classroom session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ket])
+
+  if (query.has('ket') && !ket) return <Link to="/courses">返回课程</Link>
+  if (!ket && (activity || query.has('unit') || query.has('activity'))) {
     if (!lesson || !data.courses.some(course => course.id === courseId && course.units.includes(unit))) {
       return <Link to={directory}>返回章节目录</Link>
     }
-  } else if (!data.courses.some(course => course.id === 'maths' && course.units.includes('顶点与对称轴'))) return <Link to="/courses">返回课程</Link>
+  } else if (!ket && !data.courses.some(course => course.id === 'maths' && course.units.includes('顶点与对称轴'))) return <Link to="/courses">返回课程</Link>
+  if (ket && ketCourse) return <div className="resource-page vertex-page">
+    <header className="vertex-header"><Link to={returnPath}>← 返回 KET 单元目录</Link><h1>{ketLevel} · {ket.title}</h1></header>
+    <div className="vertex-classroom">
+      <ClassroomDirectory current={ketLevel + ':' + ket.unit} groups={(['A1', 'A2'] as const).map(level => ({
+        title: level + ' · 语言知识点',
+        items: ketOutlines[level].map(([name, , topic], index) => {
+          const unitId = String(index + 1)
+          const next = new URLSearchParams(query)
+          next.set('ket', level)
+          return {
+            id: level + ':' + unitId,
+            label: topic + ' · ' + name,
+            href: ketVoiceLessons[level].unit === unitId ? vertexPath + '?' + next : undefined,
+          }
+        }),
+      }))} />
+    <div className="vertex-layout">
+      <section className="vertex-board vertex-board-voice" aria-label="课堂板书">
+        <h2>{ketStep ? (query.get('review') === '1' ? '口语复习' : ketActivity === 'explain' ? '知识讲解' : ketActivity === 'example' ? '对话示范' : '随堂练习') + ' · ' + (ketIndex + 1) + ' / ' + (ketSteps?.length ?? 0) : '练习完成'}</h2>
+        {(data.profile.school || data.profile.grade) && <small className="muted">当前学习档案：{[data.profile.school, data.profile.grade].filter(Boolean).join(' · ')}</small>}
+        {ketLevel === 'A2' && knowledgeStatus(knowledgeEvidence(data, ketCourse.id, 'A2', ketTenseKnowledge)) === '建议巩固' && <p>学习提示：上次练习中，时态知识点建议巩固。</p>}
+        {ketStep && <>
+          <p lang="en">{ketTeaching ? ketTeachingText : ketStep.prompt}</p>
+          <button className="btn" type="button" disabled={mic !== 'off'} onClick={playKetOpening}>播放老师语音</button>
+        </>}
+        {heard && <p>听到「{heard}」</p>}
+        {ketReply && <p lang="en" aria-live="polite">{ketReply}</p>}
+        {error && <p role="alert">{error}</p>}
+        {playbackError && <p role="status">{playbackError}</p>}
+        {ketStep && <p className="muted">{ketTeaching ? '可以说 “Can you repeat?” 请老师重说。' : '用英语回答，或说 “Can you repeat?” 请老师重说。'}</p>}
+      </section>
+      {ketStep && <div className="vertex-voice">
+        <span className="vertex-voice-status" role="status">{mode}</span>
+        <button type="button" className="vertex-mic" aria-label="课堂麦克风" aria-pressed={mic !== 'off'} disabled={mic === 'closing'} onClick={toggleMic}>
+          {mic === 'off' ? <MicOff size={18} /> : <Mic size={18} />}
+          {mic === 'off' ? '开启麦克风' : mic === 'closing' ? '处理中' : '说完了'}
+        </button>
+      </div>}
+    </div>
+    </div>
+  </div>
   return <div className="resource-page vertex-page">
     <header className="vertex-header">
       <Link to={returnPath}>← {query.get('tab') === 'knowledge' ? '返回知识点目录' : '返回章节目录'}</Link>
@@ -362,30 +558,26 @@ function ClassSession({ query }: { query: URLSearchParams }) {
       {!lesson && !quiz && <p>{index + 1} / {steps.length} · {step.title}</p>}
     </header>
     <div className="vertex-classroom">
-      <aside className="vertex-directory">
-        <details open={directoryOpen} onToggle={event => setDirectoryOpen(event.currentTarget.open)}>
-          <summary>知识点目录 <span>{lesson ? unit : step.title}</span></summary>
-          <nav aria-label="课堂知识点">
-            {lesson ? lessonGroups.map(group => <div className="vertex-directory-group" key={group.title}>
-              <h2>{group.title}</h2>
-              {group.units.map(name => <Link key={name}
-                to={lessonClassPath(name, activity!.id, query.get('tab') === 'knowledge', courseId)}
-                aria-current={name === unit ? 'page' : undefined}
-                onClick={() => updateData(previous => ({ ...previous, lastCourseUnits: { ...previous.lastCourseUnits, [courseId]: name } }))}>
-                {name}
-              </Link>)}
-            </div>) : <div className="vertex-directory-group">
-              <h2>顶点与对称轴</h2>
-              {steps.map((item, itemIndex) => <Link key={item.title}
-                to={vertexPath + '?step=' + itemIndex}
-                aria-current={!quiz && itemIndex === index ? 'page' : undefined}>{item.title}</Link>)}
-            </div>}
-          </nav>
-        </details>
-      </aside>
+      <ClassroomDirectory current={lesson ? unit : quiz ? undefined : String(index)} groups={lesson
+        ? lessonGroups.map(group => ({
+          title: group.title,
+          items: group.units.map(name => ({
+            id: name,
+            label: name,
+            href: lessonClassPath(name, activity!.id, query.get('tab') === 'knowledge', courseId, query),
+            onSelect: () => updateData(previous => ({ ...previous, lastCourseUnits: { ...previous.lastCourseUnits, [courseId]: name } })),
+          })),
+        }))
+        : [{ title: '顶点与对称轴', items: steps.map((item, itemIndex) => ({
+          id: String(itemIndex), label: item.title, href: vertexPath + '?step=' + itemIndex,
+        })) }]} />
       <div className="vertex-layout">
       <section ref={boardRef} className={'vertex-board' + (!quiz ? ' vertex-board-voice' : '')} aria-label="课堂板书" tabIndex={0}>
-        {quiz ? <form onSubmit={event => {
+        {adaptive ? <CircleAreaClass courseId={courseId} reviewing={query.has('review')}
+          reviewHref={lessonClassPath(unit, 'practice', false, courseId, query) + '&review=1'}
+          listening={mic !== 'off'} voice={adaptiveVoice}
+          speak={line => speak(line, '老师讲解中', () => setMode('等待作答'), undefined, () => setMode('等待作答'))}
+        /> : quiz ? <form onSubmit={event => {
           event.preventDefault()
           save(current => ({
             ...current, phase: 'done', answers,
@@ -407,8 +599,14 @@ function ClassSession({ query }: { query: URLSearchParams }) {
           {lesson && practice ? <form onSubmit={event => {
             event.preventDefault()
             if (practiceAnswer === undefined || graded) return
-            setGraded(true)
+            recordCoursePractice(courseId)
             setWritten(step.board)
+            const reviewId = 'lesson:' + unit
+            if (practiceAnswer === lesson.correctIndex) {
+              setCourseReviewItems(courseId, [], [reviewId])
+            } else {
+              setCourseReviewItems(courseId, [{ id: reviewId, title: unit, href: lessonClassPath(unit, 'practice', false, courseId) }])
+            }
             if (practiceAnswer === lesson.correctIndex) {
               updateData(current => ({
                 ...current,
@@ -445,11 +643,11 @@ function ClassSession({ query }: { query: URLSearchParams }) {
         </div>}
       </section>
       {!quiz && <div className="vertex-voice">
-        <span className="vertex-voice-status" role="status">{mode}</span>
+        <span className="vertex-voice-status" role="status">{mode}{heard && <small title={heard}> · 听到「{heard.length > 32 ? heard.slice(0, 32) + '…' : heard}」</small>}</span>
         <button type="button" className="vertex-mic" aria-label="课堂麦克风"
           aria-pressed={mic !== 'off'} disabled={mic === 'closing'} onClick={toggleMic}>
           {mic === 'off' ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
-          {mic === 'off' ? '开启麦克风' : mic === 'closing' ? '处理中' : '关闭麦克风'}
+          {mic === 'off' ? '开启麦克风' : mic === 'closing' ? '处理中' : '说完了'}
         </button>
       </div>}
       </div>
@@ -492,15 +690,17 @@ export function VertexContinue() {
 
 export function VertexReview() {
   const progress = useData().vertexClass
-  const review = [...new Set([...(progress?.marked ?? []), ...(progress?.wrong ?? [])])]
-  if (!review.length) return null
-  return <section className="card resource-card-pad study-review">
-      <h2>待复习</h2>
+  const review = vertexReviewSteps(progress)
+  return <>
       {review.map(index => <Link className="resource-list-row" key={index} to={vertexPath + '?step=' + index}>
         <span className="resource-list-text"><strong>{steps[index].title}</strong><small>{steps[index].board}</small></span>
         <span>{progress?.wrong.includes(index) ? '自测错题' : '课堂标记'} →</span>
       </Link>)}
-  </section>
+  </>
+}
+
+export function vertexReviewSteps(progress: Data['vertexClass']) {
+  return [...new Set([...(progress?.marked ?? []), ...(progress?.wrong ?? [])])].filter(index => steps[index])
 }
 
 export function VertexMockTest() {
@@ -511,15 +711,21 @@ export function VertexMockTest() {
     event.preventDefault()
     if (answer === undefined) return
     if (answer !== 1) save(current => ({ ...current, wrong: [...new Set([...current.wrong, 1])] }))
+    recordCoursePractice('maths')
     setSubmitted(true)
   }}>
     <h2>二次函数样卷</h2>
     <fieldset disabled={submitted}>
-      <legend>y = −(x + 2)² + 3 的顶点与对称轴是什么？</legend>
+      <legend className="mock-test-question" data-result={submitted ? (answer === 1 ? 'correct' : 'incorrect') : undefined}>
+        1. y = −(x + 2)² + 3 的顶点与对称轴是什么？
+        {submitted && <span className="mock-test-result">{answer === 1 ? '答对' : '答错'}</span>}
+      </legend>
+      <div className="mock-test-options">
       {options.map((option, index) => <label className="vertex-option" key={option}>
         <input type="radio" name="vertex-mock" required onChange={() => setAnswer(index)} /> {option}
       </label>)}
+      </div>
     </fieldset>
-    {submitted ? <p>{answer === 1 ? '正确。' : '已加入待复习。'} 令 x + 2 = 0，得到 x = −2，代入后 y = 3。 <Link to={vertexPath + '?step=1'}>查看对应讲解</Link></p> : <button className="btn primary">交卷</button>}
+    {submitted ? <><p>{answer === 1 ? '正确。' : '已加入待复习。'} 令 x + 2 = 0，得到 x = −2，代入后 y = 3。 <Link to={vertexPath + '?step=1'}>查看对应讲解</Link></p><CourseChallenge preset={{ questions: [{ question: 'y = −(x + 2)² + 3 的顶点与对称轴是什么？', options, answer: 1 }], answers: [answer!] }} /></> : <button className="btn primary">交卷</button>}
   </form>
 }

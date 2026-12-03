@@ -1,35 +1,37 @@
-import { TextbookCourses, textbookApi } from './textbooks'
-import type { Textbook } from './textbooks'
-import { textbookVersion } from '../core/textbook-options'
+import { CourseChallenge, CourseLearningStatus } from "./course-activity";
+import { CourseChallengeList, PendingChallenge } from "./ket-challenge";
+import { CourseMemory } from './course-memory';
+import { CourseMaterialSearch } from './course-material-search';
+import { addLearningEvidence, knowledgeStatus } from '../core/learning-memory';
+import { ClassroomEntries } from "./classroom-entries";
+import { textbookApi } from './textbooks'
+import { isKetCourse, KetOutline } from './ket-outline'
+import type { DirectorySchool, Education, Textbook } from './textbooks'
+import { matchesTextbookGrade, textbookVersion } from '../core/textbook-options'
 import { t, getLocale } from '../core/i18n'
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowDownToLine, ArrowLeft, BookOpen, Camera, ChevronLeft, Target, ClipboardList,
   ChevronRight, ClipboardPaste, FileText, FolderOpen, Layers3, Link2, List, MessageCircle,
-  Mic, NotebookPen, Play, Plus, Search, Settings2, Sparkles, Sprout, Upload, CircleAlert, X,
+  Mic, NotebookPen, Plus, Search, Settings2, Sparkles, Sprout, Upload, CircleAlert, X,
 } from "lucide-react";
 import {
-  deleteMaterialFile, loadPdf, materialHref, newId, noteHref, savePdf, updateData, useData,
+  completeCourseReview, recordCoursePractice, deleteMaterialFile, loadPdf, materialHref, newId, noteHref, savePdf, setCourseReviewItems, todayKey, updateData, useData,
 } from "../core/store";
 import type { Course, Material, Note } from "../core/store";
 import { MiaPane, useMia } from "./mia";
 import { gradeSixLessons } from "./grade-six-lessons";
 import { gradeSixChapters, gradeSixOverview } from "./grade-six-maths";
-import { quadraticChapter, quadraticLessons, lessonActivities } from "./course-lessons";
-import { VertexContinue, VertexReview, VertexMockTest, lessonClassPath } from "./vertex-class";
+import { quadraticChapter, quadraticLessons } from "./course-lessons";
+import { VertexContinue, VertexReview, VertexMockTest, lessonClassPath, vertexPath, vertexReviewSteps } from "./vertex-class";
 import { countPdfPages, openPdf } from "./pdf";
 import type { PDFDocumentProxy } from "./pdf";
 import "./resources.css";
 
 const categories = ["校内课程", "国际课程", "考试准备", "大学课程", "兴趣拓展", "自定义"];
 const samplePages = ["封面", "叶片与叶绿体", "光反应与碳固定", "影响光合作用的因素", "本节练习"];
-const demoCourseSuggestions = [
-  { id: "suggested-geometry", title: "数学 · 平面几何", category: "校内课程", description: "三角形与全等", goal: "完成三角形章节", units: ["三角形的边和角", "全等三角形", "几何证明"] },
-  { id: "suggested-pet", title: "PET English", category: "考试准备", description: "剑桥英语 B1 备考", goal: "练习阅读与写作", units: ["阅读理解", "应用文写作", "口语表达"] },
-];
-
 function Header({ tag, title, subtitle, actions }: {
   tag: string; title: string; subtitle?: string; actions?: ReactNode;
 }) {
@@ -63,17 +65,31 @@ function Dialog({ title, subtitle, close, children }: { title: string; subtitle?
 
 const emptyCourse = { title: "", category: "自定义", description: "", goal: "", units: [] as string[] };
 
-function CourseForm({ initial, onSave, onCancel }: {
-  initial?: Course; onSave: (course: Course) => void; onCancel: () => void;
+function CourseForm({ initial, onSave, onCancel, onRemove }: {
+  initial?: Course; onSave: (course: Course) => void; onCancel: () => void; onRemove?: () => void;
 }) {
-  const [form, setForm] = useState(initial ?? emptyCourse);
+  const [form, setForm] = useState<Omit<Course, "id">>(initial ?? emptyCourse);
   const [units, setUnits] = useState(form.units.join("\n"));
   const [error, setError] = useState("");
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
+  const [confirmedBooks, setConfirmedBooks] = useState<Textbook[]>([]);
+  useEffect(() => {
+    if (!sessionStorage.getItem("ailo.collaboration.token")) return;
+    let active = true;
+    void Promise.all([
+      textbookApi<Education | null>("/textbooks/profile"),
+      textbookApi<Textbook[]>("/textbooks/catalog"),
+    ]).then(([profile, books]) => {
+      if (active) setConfirmedBooks(books.filter(book => !book.hidden && profile?.selections.some(item => item.textbookId === book.id)));
+    }).catch(() => { /* Course editing is still available. */ });
+    return () => { active = false; };
+  }, []);
   const patch = (field: "title" | "category" | "description" | "goal", value: string) =>
     setForm((previous) => ({ ...previous, [field]: value }));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (confirmRemoval) return;
     const title = form.title.trim();
     if (!title) { setError("请输入课程名称。"); return; }
     try {
@@ -91,9 +107,25 @@ function CourseForm({ initial, onSave, onCancel }: {
 
   return (
     <form className="resource-form" onSubmit={submit}>
+      {confirmRemoval ? <>
+        <p>{t("确定移除课程")}「{initial?.title}」？{t("该课程的学习进度将一并移除，已保存的资料和笔记会保留。")}</p>
+        {error && <p role="alert" className="resource-error">{t(error)}</p>}
+        <div className="resource-actions">
+          <button type="button" className="btn" onClick={() => { setError(""); setConfirmRemoval(false); }}>{t("返回编辑")}</button>
+          <button type="button" className="btn resource-error" onClick={() => {
+            try { onRemove?.(); } catch { setError("无法移除课程，请重试。"); }
+          }}>{t("确认移除")}</button>
+        </div>
+      </> : <>
       <label>{t("课程名称")}<input value={form.title} required maxLength={80}
         onChange={(event) => patch("title", event.target.value)} /></label>
-      <details className="course-form-details"><summary>{t("更多课程信息（选填）")}</summary>
+      <details className="course-form-details" open><summary>{t("更多课程信息（选填）")}</summary>
+      {(confirmedBooks.length > 0 || form.textbookId) && <label>{t("关联教材")}<select value={form.textbookId ?? ""}
+        onChange={(event) => setForm(previous => ({ ...previous, textbookId: event.target.value || undefined }))}>
+        <option value="">{t("不关联教材")}</option>
+        {form.textbookId && !confirmedBooks.some(book => book.id === form.textbookId) && <option value={form.textbookId}>{t("当前关联教材")}</option>}
+        {confirmedBooks.map(book => <option key={book.id} value={book.id}>{[book.subject, book.grade, textbookVersion(book), book.volume].filter(Boolean).join(" · ")}</option>)}
+      </select></label>}
       <label>{t("课程分类")}<select value={form.category} onChange={(event) => patch("category", event.target.value)}>
         {Array.from(new Set([...categories, form.category])).map((item) =>
           <option key={item} value={item}>{t(item)}</option>)}
@@ -109,7 +141,9 @@ function CourseForm({ initial, onSave, onCancel }: {
       <div className="resource-actions">
         <button type="submit" className="btn primary">{t("保存课程")}</button>
         <button type="button" className="btn" onClick={onCancel}>{t("取消")}</button>
+        {onRemove && <button type="button" className="btn resource-error" onClick={() => { setError(""); setConfirmRemoval(true); }}>{t("移除课程")}</button>}
       </div>
+      </>}
     </form>
   );
 }
@@ -136,30 +170,13 @@ export function Courses() {
   const [category, setCategory] = useState("");
   const [editing, setEditing] = useState<Course | null | false>(false);
   const editingExisting = !!editing && data.courses.some(course => course.id === editing.id);
-  const [error, setError] = useState("");
   const visible = data.courses.filter((course) => (!category || course.category === category) &&
     course.title.toLowerCase().includes(query.trim().toLowerCase()));
-  const suggestions = demoCourseSuggestions.filter((suggestion) =>
-    !data.dismissedCourseSuggestions?.includes(suggestion.id) &&
-    !data.courses.some((course) => course.id === suggestion.id));
-  const completed = data.courses.reduce((total, course) =>
-    total + course.units.filter((unit) => course.completedUnits?.includes(unit)).length, 0);
-  const totalUnits = data.courses.reduce((total, course) => total + course.units.length, 0);
-
-  function dismissSuggestion(suggestion: Course) {
-    try {
-      updateData((previous) => ({
-        ...previous,
-        dismissedCourseSuggestions: [...(previous.dismissedCourseSuggestions ?? []), suggestion.id],
-      }));
-    } catch { setError("无法取消匹配建议，请重试。"); }
-  }
 
   return (
     <div className="resource-page courses-page">
       <Header tag="COURSES" title={t("管理课程")}
         actions={<>{data.courses.length > 0 && <Link className="btn" to="/courses">{t("返回学习")}</Link>}<button type="button" className="btn primary" onClick={() => setEditing(null)}><Plus size={16} />{t(" 新建课程")}</button></>} />
-      <TextbookCourses />
       <section>
         <div className="title-row resource-section-title">
           <h2>{t("所有课程")}</h2>
@@ -182,40 +199,18 @@ export function Courses() {
         ))}</div>
           : <div className="empty">{t(data.courses.length ? "没有符合筛选条件的课程。" : "还没有课程。你可以根据自己的学习内容创建一门课。")}</div>}
       </section>
-      <details className="course-extra"><summary>{t("课程建议与学习概况")}</summary>
-      <div className="resource-two-columns resource-footer-cards">
-        <section className="card resource-card-pad">
-          <h2>{t("课程匹配建议 ")}<span className="badge">{t("模拟")}</span></h2>
-          <p className="muted">{data.profile.school ? data.profile.school + " · " : ""}{t(data.profile.grade || "当前学习档案")}</p>
-          {error && <p className="resource-error" role="alert">{t(error)}</p>}
-          {suggestions.map((suggestion) => (
-            <div className="resource-list-row" key={suggestion.id}>
-              <BookOpen size={16} />
-              <div className="resource-list-text"><strong>{suggestion.title}</strong><small>{t(suggestion.description)}</small></div>
-              <button className="btn soft" type="button" onClick={() => setEditing({ ...suggestion, matched: true })}>{t("核对并添加")}</button>
-              <button className="btn" type="button" onClick={() => dismissSuggestion(suggestion)}
-                aria-label={t("忽略") + suggestion.title}>{t("忽略")}</button>
-            </div>
-          ))}
-          {!suggestions.length && <p className="muted">{t("所有匹配建议均已处理。")}</p>}
-        </section>
-        <div className="resource-stack">
-          <section className="card resource-card-pad">
-            <h2>{t("即将到来的课程")}</h2>
-            <p className="muted">{t("目前没有已安排的课程。学习任务可在 Today 查看。")}</p>
-            <Link className="btn" to="/today">{t("查看今日计划")}</Link>
-          </section>
-          <section className="card resource-card-pad">
-            <h2>{t("学习进度")}</h2>
-            <p className="muted">{t("已完成 ")}{t(completed)} / {t(totalUnits)}{t(" 个学习单元")}</p>
-            <progress value={completed} max={totalUnits || 1} aria-label={t("所有课程进度")} />
-          </section>
-        </div>
-      </div>
-      </details>
       {editing !== false && (
-        <Dialog title={editingExisting ? t("编辑课程") : editing ? t("核对课程匹配") : t("新建课程")} close={() => setEditing(false)}>
-          <CourseForm initial={editing ?? undefined} onCancel={() => setEditing(false)} onSave={(course) => {
+        <Dialog title={editingExisting ? t("编辑课程") : t("新建课程")} close={() => setEditing(false)}>
+          <CourseForm initial={editing ?? undefined} onCancel={() => setEditing(false)} onRemove={editingExisting && editing ? () => {
+            const id = editing.id;
+            updateData(previous => ({
+              ...previous,
+              courses: previous.courses.filter(item => item.id !== id),
+              lastCourseId: previous.lastCourseId === id ? undefined : previous.lastCourseId,
+              courseFilters: previous.courseFilters?.courseId === id ? undefined : previous.courseFilters,
+            }));
+            setEditing(false);
+          } : undefined} onSave={(course) => {
             updateData((previous) => ({
               ...previous,
               courses: editingExisting
@@ -261,7 +256,7 @@ function NoteRow({ note }: { note: Note }) {
 }
 
 function ChapterWorkspace({ course, material, completeCount, knowledge = false }: { course: Course; material?: Material; completeCount?: number; knowledge?: boolean }) {
-  const { vertexClass, lastCourseUnits } = useData();
+  const { vertexClass, lastCourseUnits, learningEvidence } = useData();
   const [query, setQuery] = useSearchParams();
   const selected = query.get("unit") ?? (knowledge ? undefined : lastCourseUnits?.[course.id]);
   const sampleUnit = "顶点与对称轴";
@@ -281,7 +276,12 @@ function ChapterWorkspace({ course, material, completeCount, knowledge = false }
   if (!unit) return <section className="card resource-card-pad"><p>{t("还没有学习单元，可在编辑课程时添加。")}</p></section>;
   const renderUnits = (units: string[]) => <ul>{units.map(item => <li key={item}>
         <button type="button" aria-pressed={item === unit} onClick={() => {
-          setQuery({ tab: knowledge ? "knowledge" : "path", unit: item }, { replace: true });
+          setQuery(current => {
+            const next = new URLSearchParams(current);
+            next.set("tab", knowledge ? "knowledge" : "path");
+            next.set("unit", item);
+            return next;
+          }, { replace: true });
           if (!knowledge) updateData(previous => ({ ...previous, lastCourseUnits: { ...previous.lastCourseUnits, [course.id]: item } }));
           setDirectoryOpen(false);
         }}>
@@ -320,18 +320,9 @@ function ChapterWorkspace({ course, material, completeCount, knowledge = false }
       <h2>{t(section?.title ?? unit)}</h2>
       {section && <p>{section.overview}</p>}
       {gradeOverview && <p>{gradeOverview}</p>}
-      {lesson ? <>
-        <p className="muted">{lesson.objective}</p>
-        <div className="study-lesson-grid">
-          {lessonActivities.map(({ id, label }, index) => {
-            const Icon = [BookOpen, FileText, ClipboardList][index];
-            return <Link key={id} className="btn study-lesson-entry" to={lessonClassPath(unit, id, knowledge, course.id)}>
-              <span className="study-lesson-icon"><Icon size={19} aria-hidden="true" /></span>
-              <span>{label}</span><Play className="study-lesson-play" size={14} fill="currentColor" aria-hidden="true" />
-            </Link>;
-          })}
-        </div>
-      </> : <p className="muted">{gradeSix ? "本节课堂内容正在准备中。" : material ? "可打开课程讲义学习。" : "本节暂无讲解或练习。"}</p>}
+      {lesson && <p className="muted">{lesson.objective}</p>}
+      {knowledge && <p>学习状态：{knowledgeStatus((learningEvidence ?? []).filter(item => item.courseId === course.id && item.knowledge === unit))}</p>}
+      <ClassroomEntries href={lesson ? activity => lessonClassPath(unit, activity, knowledge, course.id, query) : undefined} />
       {material && <div className="resource-actions">
         <Link className="btn" to={materialHref(material.id, material.page)}>打开讲义</Link>
       </div>}
@@ -342,32 +333,58 @@ function ChapterWorkspace({ course, material, completeCount, knowledge = false }
 function GradeSixMockTest({ course }: { course: Course }) {
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [submitted, setSubmitted] = useState(false);
+  const [questionIndex, setQuestionIndex] = useState(0);
   const units = gradeSixChapters.flatMap(group => group.units.map(([unit]) => unit)
     .filter(unit => course.units.includes(unit) && gradeSixLessons[unit]).slice(0, 1));
   const score = units.filter(unit => answers[unit] === gradeSixLessons[unit].correctIndex).length;
+  const currentUnit = units[questionIndex];
+  const lastQuestion = questionIndex === units.length - 1;
   return <form className="card resource-card-pad" onSubmit={event => {
     event.preventDefault();
+    if (submitted || answers[currentUnit] === undefined) return;
+    if (!lastQuestion) {
+      setQuestionIndex(questionIndex + 1);
+      return;
+    }
+    if (units.some(unit => answers[unit] === undefined)) return;
+    const wrong = units.filter(unit => answers[unit] !== gradeSixLessons[unit].correctIndex);
+    addLearningEvidence(units.map(unit => ({ courseId: course.id, level: '课程', knowledge: unit, source: 'mock' as const, question: gradeSixLessons[unit].question, correct: answers[unit] === gradeSixLessons[unit].correctIndex })));
+    setCourseReviewItems(course.id, wrong.map(unit => ({
+      id: "lesson:" + unit, title: unit, href: lessonClassPath(unit, "practice", false, course.id),
+    })), units.map(unit => "lesson:" + unit));
+    recordCoursePractice(course.id);
     setSubmitted(true);
   }}>
     <h2>六年级数学模拟测试</h2>
     {submitted && <p role="status">答对 {score}/{units.length} 题</p>}
-    {units.map(unit => {
+    {!submitted && <p className="muted" aria-live="polite">第 {questionIndex + 1} 题 / 共 {units.length} 题</p>}
+    {(submitted ? units : [currentUnit]).map((unit, index) => {
       const lesson = gradeSixLessons[unit];
+      const correct = answers[unit] === lesson.correctIndex;
       return <fieldset key={unit} disabled={submitted}>
-        <legend>{lesson.question}</legend>
+        <legend className="mock-test-question" data-result={submitted ? (correct ? "correct" : "incorrect") : undefined}>
+          {(submitted ? index : questionIndex) + 1}. {lesson.question}
+          {submitted && <span className="mock-test-result">{correct ? "答对" : "答错"}</span>}
+        </legend>
+        <div className="mock-test-options">
         {lesson.options.map((option, index) => <label key={option} className="vertex-option">
           <input type="radio" name={unit} required checked={answers[unit] === index}
             onChange={() => setAnswers(current => ({ ...current, [unit]: index }))} /> {option}
         </label>)}
-        {submitted && <p>{answers[unit] === lesson.correctIndex ? "正确。" : "回答有误。"}{lesson.answer}{" "}
+        </div>
+        {submitted && <p>{lesson.answer}{" "}
           <Link to={lessonClassPath(unit, "explain", false, course.id)}>回看{unit}讲解</Link>
         </p>}
       </fieldset>;
     })}
-    {submitted ? <button type="button" className="btn" onClick={() => {
+    {submitted ? <div className="resource-actions"><button type="button" className="btn" onClick={() => {
       setAnswers({});
+      setQuestionIndex(0);
       setSubmitted(false);
-    }}>再做一次</button> : <button className="btn primary">交卷</button>}
+    }}>再做一次</button><CourseChallenge preset={{ questions: units.map(unit => ({ question: gradeSixLessons[unit].question, options: gradeSixLessons[unit].options, answer: gradeSixLessons[unit].correctIndex })), answers: units.map(unit => answers[unit]) }} /></div> : <div className="resource-actions">
+      <button type="button" className="btn" disabled={questionIndex === 0} onClick={() => setQuestionIndex(questionIndex - 1)}>上一题</button>
+      <button className="btn primary" disabled={answers[currentUnit] === undefined}>{lastQuestion ? "交卷" : "下一题"}</button>
+    </div>}
   </form>;
 }
 
@@ -377,11 +394,22 @@ export function CourseHub() {
   const [search] = useSearchParams();
   const navigate = useNavigate();
   const [books, setBooks] = useState<Textbook[]>([]);
+  const [schools, setSchools] = useState<DirectorySchool[]>([]);
+  const [education, setEducation] = useState<Education | null>(null);
+  const [profileReady, setProfileReady] = useState(false);
   useEffect(() => {
     let active = true;
-    void textbookApi<Textbook[]>("/textbooks/catalog").then(items => {
-      if (active) setBooks(items.filter(item => !item.hidden));
-    }).catch(() => { /* Built-in courses are available without the catalog. */ });
+    void Promise.allSettled([
+      textbookApi<Textbook[]>("/textbooks/catalog"),
+      textbookApi<Education | null>("/textbooks/profile"),
+      textbookApi<DirectorySchool[]>("/textbooks/schools"),
+    ]).then(([catalog, profile, directory]) => {
+      if (!active) return;
+      if (catalog.status === "fulfilled") setBooks(catalog.value.filter(item => !item.hidden));
+      if (profile.status === "fulfilled") setEducation(profile.value);
+      if (directory.status === "fulfilled") setSchools(directory.value);
+      setProfileReady(true);
+    });
     return () => { active = false; };
   }, []);
   const mia = useMia();
@@ -389,41 +417,119 @@ export function CourseHub() {
   const course = data.courses.find((item) => item.id === courseId);
   const activeCourseId = course?.id;
   useEffect(() => {
-    if (!activeCourseId) return;
+    if (!activeCourseId || search.has("profile") || search.has("grade")) return;
     try {
       updateData(previous => previous.lastCourseId === activeCourseId ? previous : { ...previous, lastCourseId: activeCourseId });
     } catch { /* The course remains accessible when local storage is unavailable. */ }
-  }, [activeCourseId]);
+  }, [activeCourseId, search]);
   if (!course) return <div className="empty">{t("找不到该课程。 ")}<Link to="/courses">{t("返回课程")}</Link></div>;
 
-  const mathChoices = data.courses.flatMap(item => {
-    const book = books.find(entry => entry.id === item.textbookId && entry.subject === "数学");
-    if (book) return [{ id: item.id, grade: book.grade, version: [textbookVersion(book), book.volume].filter(Boolean).join(" · ") }];
-    if (item.id === "grade-six-maths") return [{ id: item.id, grade: "六年级", version: "人教版 · 上下册" }];
-    if (item.id === "maths") return [{ id: item.id, grade: "九年级", version: "二次函数样课" }];
+  const regionalBooks = books.filter(book => !book.country || book.country === (education?.country || data.profile.region));
+  const courseChoices = data.courses.flatMap<{ id: string; subject: string; grade: string; book?: Textbook }>(item => {
+    const book = books.find(entry => entry.id === item.textbookId);
+    if (book) return [{ id: item.id, subject: book.subject, grade: book.grade, book }];
+    if (item.id === "grade-six-maths") return [{ id: item.id, subject: "数学", grade: "六年级", book: undefined }];
+    if (item.id === "maths") return [{ id: item.id, subject: "数学", grade: "九年级", book: undefined }];
     return [];
   });
-  const mathChoice = mathChoices.find(item => item.id === course.id);
-  const mathIds = new Set(mathChoices.map(item => item.id));
-  const mathEntry = mathChoice ?? mathChoices.find(item => item.id === "grade-six-maths") ?? mathChoices[0];
-  const mathGrades = [...new Set(mathChoices.map(item => item.grade))];
-  const switchMath = (id: string) => {
+  const courseChoice = courseChoices.find(item => item.id === course.id);
+  const profileGrade = education?.grade || data.profile.grade;
+  const schoolStages = new Set(schools.filter(school => education?.school && school.verified
+    && school.school === education.school && school.country === education.country
+    && school.province === education.province && school.city === education.city && school.district === education.district)
+    .flatMap(school => school.stages ?? []));
+  const gradesByStage = [
+    { stage: "小学", grades: ["一年级", "二年级", "三年级", "四年级", "五年级", "六年级"] },
+    { stage: "初中", grades: ["七年级", "八年级", "九年级"] },
+    { stage: "高中", grades: ["高一", "高二", "高三"] },
+  ];
+  const verifiedGrades = gradesByStage.filter(({ stage }) => schoolStages.has(stage)).flatMap(({ grades }) => grades);
+  const profileStage = gradesByStage.find(({ grades }) => grades.includes(profileGrade));
+  const schoolGrades = verifiedGrades.length ? verifiedGrades : profileStage?.grades ?? [];
+  const unlinkedCourses = data.courses.filter(item => !courseChoices.some(choice => choice.id === item.id));
+  const subjects = [...new Set([
+    ...courseChoices.map(item => item.subject),
+    ...unlinkedCourses.map(item => item.title),
+  ])];
+  const requestedSubject = search.get("subject");
+  const subject = requestedSubject && subjects.includes(requestedSubject) ? requestedSubject : courseChoice?.subject ?? course.title;
+  const ketCourse = isKetCourse(subject) ? data.courses.find(item => isKetCourse(item.title)) : undefined;
+  const ketLevel = search.get("level") === "A2" ? "A2" : "A1";
+  const subjectBooks = books.filter(book => book.subject === subject && (regionalBooks.includes(book)
+    || education?.selections.some(item => item.textbookId === book.id)));
+  const sampleChoices = courseChoices.filter(item => item.subject === subject && !item.book);
+  const confirmedBook = subjectBooks.find(book => education?.selections.some(item => item.textbookId === book.id) && matchesTextbookGrade(book, profileGrade));
+  const courseForBook = (book: Textbook, grade: string) => data.courses.find(item => item.textbookId === book.id)?.id
+    ?? (book.subject === "数学" && grade === "六年级" && book.series === "人教版" && data.courses.some(item => item.id === "grade-six-maths") ? "grade-six-maths" : undefined);
+  const useProfile = search.has("profile");
+  const requestedGrade = search.get("grade") ?? (ketCourse ? data.courseFilters?.grade || profileGrade
+    : useProfile || requestedSubject ? profileGrade : courseChoice?.grade ?? profileGrade);
+  const grade = schoolGrades.length && !schoolGrades.includes(requestedGrade)
+    ? (schoolGrades.includes(profileGrade) ? profileGrade : schoolGrades[0]) : requestedGrade;
+  const gradeBooks = subjectBooks.filter(book => matchesTextbookGrade(book, grade));
+  const explicitBook = grade === requestedGrade && (!requestedSubject || requestedSubject === subject) ? search.get("book") : null;
+  const selectedBook = gradeBooks.find(book => book.id === (explicitBook ?? (useProfile || requestedSubject ? confirmedBook?.id : courseChoice?.book?.id)))
+    ?? (explicitBook === null && !sampleChoices.some(item => item.grade === grade) ? gradeBooks.find(book => courseForBook(book, grade)) : undefined);
+  const selectedCourseId = selectedBook ? courseForBook(selectedBook, grade)
+    : sampleChoices.find(item => item.grade === grade)?.id;
+  const unlinkedCourseId = !selectedBook && explicitBook === null && grade === profileGrade
+    ? unlinkedCourses.find(item => item.id === course.id && item.title === subject)?.id
+      ?? unlinkedCourses.find(item => item.title === subject)?.id
+    : undefined;
+  const displayedCourseId = selectedCourseId ?? unlinkedCourseId;
+  const gradeOptions = schoolGrades.length ? schoolGrades : [...new Set([profileGrade, ...sampleChoices.map(item => item.grade), ...subjectBooks.flatMap(book => book.applicableGrades?.length ? book.applicableGrades : [book.grade])].filter(Boolean))];
+  const filterHref = (id: string, nextSubject: string, nextGrade: string, book?: string, resetTab = false) => {
     const next = new URLSearchParams(search);
     next.delete("unit");
-    navigate("/courses/" + encodeURIComponent(id) + (next.size ? "?" + next.toString() : ""));
+    next.delete("profile");
+    next.delete("book");
+    if (resetTab) next.delete("tab");
+    next.set("subject", nextSubject);
+    next.set("grade", nextGrade);
+    if (book !== undefined) next.set("book", book);
+    return "/courses/" + encodeURIComponent(id) + "?" + next.toString();
   };
+  const rememberFilters = (courseId: string, subject: string, grade: string, book?: string) => {
+    try {
+      updateData(previous => ({ ...previous, courseFilters: { courseId, subject, grade, book } }));
+    } catch { /* The URL still carries the filters when storage is unavailable. */ }
+  };
+  const changeFilters = (id: string, nextGrade: string, book?: string) => {
+    rememberFilters(id, subject, nextGrade, book);
+    navigate(filterHref(id, subject, nextGrade, book));
+  };
+  if (!profileReady && sessionStorage.getItem("ailo.collaboration.token")) return <p className="empty" role="status">正在读取学生档案…</p>;
+  if (ketCourse && ketCourse.id !== course.id) {
+    return <Navigate replace to={"/courses/" + encodeURIComponent(ketCourse.id) + "?" + new URLSearchParams({ level: ketLevel, grade })} />;
+  }
+  if (!ketCourse && displayedCourseId && displayedCourseId !== course.id) {
+    return <Navigate replace to={filterHref(displayedCourseId, subject, grade, selectedBook?.id)} />;
+  }
 
   const requestedTab = search.get("tab");
+  const tabHref = (tab: string) => {
+    const next = new URLSearchParams(search);
+    next.set("tab", tab);
+    return "?" + next.toString();
+  };
   const isMathSample = course.id === "maths" && course.units.includes("顶点与对称轴");
-  const activeTab = courseTabs.some(([key]) => key === requestedTab) || ["knowledge", "mock"].includes(requestedTab ?? "") ? requestedTab : "path";
+  const activeTab = courseTabs.some(([key]) => key === requestedTab) || ["knowledge", "mock", "review"].includes(requestedTab ?? "") ? requestedTab : "path";
+  const toolTab = activeTab === "materials" || activeTab === "tutor" || activeTab === "practice" || activeTab === "notes";
+  const reviewItems = course.reviewItems ?? [];
+  const today = todayKey();
+  const dueItems = reviewItems.filter(item => !item.dueDate || item.dueDate <= today);
+  const legacySteps = isMathSample ? vertexReviewSteps(data.vertexClass) : [];
+  const reviewCount = dueItems.length + legacySteps.length;
+  const firstReviewHref = dueItems[0]?.href ?? (legacySteps.length ? vertexPath + "?step=" + legacySteps[0] : undefined);
+  const nextReviewDate = reviewItems.flatMap(item => item.dueDate && item.dueDate > today ? [item.dueDate] : []).sort()[0];
   const materials = data.materials.filter((item) => item.courseId === course.id);
   const notes = data.notes.filter((item) => item.courseId === course.id);
   const artifacts = data.artifacts.filter((item) => item.courseId === course.id && ["flashcards", "quiz"].includes(item.toolId));
   const firstMaterial = materials.find((item) => item.id === data.lastMaterialId) ?? materials[0];
   const gradeSixUnits = course.id === "grade-six-maths" ? course.units.filter(unit => gradeSixLessons[unit]) : [];
   const lastUnit = data.lastCourseUnits?.[course.id];
-  const resumeUnit = gradeSixUnits.find(unit => unit === lastUnit)
-    ?? gradeSixUnits.find(unit => !course.completedUnits?.includes(unit)) ?? gradeSixUnits[0];
+  const resumeUnit = course.units.includes(lastUnit ?? "") ? lastUnit
+    : course.units.find(unit => !course.completedUnits?.includes(unit)) ?? course.units[0];
   const completeCount = course.units.filter(unit => course.completedUnits?.includes(unit)
     || isMathSample && unit === "顶点与对称轴" && data.vertexClass?.phase === "done").length;
   const percent = course.units.length ? Math.round(100 * completeCount / course.units.length) : 0;
@@ -437,10 +543,11 @@ export function CourseHub() {
     <section className="card resource-card-pad">
       <div className="title-row">
         <h2>{t("课程资料")}</h2>
-        <div className="resource-actions"><button type="button" className="btn" onClick={() => setEditor("attach")}><Plus size={15} />{t(" 关联已有资料")}</button><button type="button" className="btn" onClick={() => setEditor("upload")}><Upload size={15} />{t(" 上传 PDF")}</button></div>
+        <div className="resource-actions"><button type="button" className="btn" onClick={() => setEditor("attach")}><Plus size={15} />{t(" 关联已有资料")}</button><button type="button" className="btn" onClick={() => setEditor("upload")}><Upload size={15} />{t(" 添加资料")}</button></div>
       </div>
       {materials.length ? materials.map((material) => <FileRow material={material} key={material.id} />)
         : <p className="muted">{t("还没有关联资料，可以上传 PDF、图片或添加文本。")}</p>}
+      <Link className="btn" to={"/tools/flashcards?courseId=" + encodeURIComponent(course.id) + materialQuery}>用资料制作复习卡</Link>
       {activeTab === "overview" && notes.slice(0, 2).map((note) => <NoteRow note={note} key={note.id} />)}
     </section>
   );
@@ -467,7 +574,7 @@ export function CourseHub() {
       <h2>{t("课程练习")}</h2>
       <div className="resource-actions">
         <Link className="btn soft" to={"/tools/flashcards?courseId=" + course.id + materialQuery}><Layers3 size={15} />{t(" 生成闪卡")}</Link>
-        <Link className="btn soft" to={"/tools/quiz?courseId=" + course.id + materialQuery}><List size={15} />{t(" 生成测验")}</Link>
+        <Link className="btn soft" to={"/tools/quiz?courseId=" + course.id + materialQuery}><List size={15} />随手练</Link>
       </div>
       {artifacts.map((artifact) => (
         <Link className="resource-list-row resource-link-row" key={artifact.id} to={"/tools/artifacts/" + artifact.id}>
@@ -481,22 +588,38 @@ export function CourseHub() {
     <div className="resource-page course-studio">
       <div className="studio-top">
       <nav className="study-subjects" aria-label="课程切换">
-        {mathEntry && <Link to={"/courses/" + encodeURIComponent(mathEntry.id)} aria-current={mathChoice ? "page" : undefined}><BookOpen size={16} aria-hidden="true" />{t("数学")}</Link>}
-        {data.courses.filter(item => !mathIds.has(item.id)).map(item => <Link key={item.id} to={"/courses/" + encodeURIComponent(item.id)} aria-current={item.id === course.id ? "page" : undefined}><BookOpen size={16} aria-hidden="true" />{item.title}</Link>)}
+        {[...new Set([...subjects, ...(subject ? [subject] : [])])].map(item => (
+          <Link key={item} to={item === subject && ketCourse ? "?" + new URLSearchParams({ level: ketLevel, grade }) : item === subject ? tabHref("path") : filterHref(course.id, item, grade || profileGrade, undefined, true)}
+            onClick={event => {
+              if (item !== subject && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                rememberFilters(course.id, item, grade || profileGrade);
+              }
+            }}
+            aria-current={item === subject ? "page" : undefined}><BookOpen size={16} aria-hidden="true" />{t(item)}</Link>
+        ))}
       </nav>
-      {mathChoice && <div className="studio-textbook-switch">
-        <select aria-label={t("年级")} value={mathChoice.grade} onChange={event => {
-          const choice = mathChoices.find(item => item.grade === event.target.value);
-          if (choice) switchMath(choice.id);
-        }}>
-          {mathGrades.map(grade => <option key={grade} value={grade}>{t(grade)}</option>)}
+      {ketCourse ? <div className="studio-textbook-switch">
+        <select aria-label="KET 学习阶段" value={ketLevel} onChange={event => navigate("?" + new URLSearchParams({ level: event.target.value, grade }))}>
+          <option value="A1">A1 基础</option>
+          <option value="A2">A2 备考</option>
         </select>
-        <select aria-label={t("教材版本")} value={mathChoice.id} onChange={event => {
-          if (event.target.value === "settings") navigate("/settings#school-textbooks");
-          else switchMath(event.target.value);
+      </div> : subject && <div className="studio-textbook-switch">
+        <select aria-label={t("年级")} value={grade} onChange={event => changeFilters(course.id, event.target.value)}>
+          {gradeOptions.map(grade => <option key={grade} value={grade}>{t(grade)}</option>)}
+        </select>
+        <select id="studio-textbook" aria-label={t("教材版本")} value={selectedBook ? "book:" + selectedBook.id : selectedCourseId ?? ""} onChange={event => {
+          const value = event.target.value;
+          const book = gradeBooks.find(item => "book:" + item.id === value);
+          if (value === "settings") navigate("/settings#school-textbooks");
+          else if (book) changeFilters(courseForBook(book, grade) ?? course.id, grade, book.id);
+          else changeFilters(value, grade, "");
         }}>
-          {mathChoices.filter(item => item.grade === mathChoice.grade).map(item => (
-            <option key={item.id} value={item.id}>{t(item.version)}{mathChoices.some(other => other.id !== item.id && other.grade === item.grade && other.version === item.version) ? " · " + data.courses.find(course => course.id === item.id)?.title : ""}</option>
+          {!selectedBook && !selectedCourseId && <option value="" disabled>{gradeBooks.length ? "请选择教材" : "暂无可选教材"}</option>}
+          {sampleChoices.filter(item => item.grade === grade).map(item => (
+            <option key={item.id} value={item.id}>{t(item.id === "grade-six-maths" ? "人教版 · 上下册" : "二次函数样课")}</option>
+          ))}
+          {gradeBooks.map(book => (
+            <option key={book.id} value={"book:" + book.id}>{[textbookVersion(book), book.volume].filter(Boolean).join(" · ")}{book.id === confirmedBook?.id ? "（档案）" : ""}</option>
           ))}
           <option value="settings">{t("管理教材…")}</option>
         </select>
@@ -504,39 +627,74 @@ export function CourseHub() {
       <Link className="studio-manage" to="/courses/manage">{t("管理课程")}</Link>
       </div>
       <section className="studio-main" aria-label="课程学习">
+      <PendingChallenge />
+
       <nav className="studio-modes" aria-label={t("课程内容")}>
         {learningModes.map(({ key, label, description, Icon }) => (
-          <Link key={key} className={"studio-mode studio-mode-" + key} to={"?tab=" + key}
+          <Link key={key} className={"studio-mode studio-mode-" + key} to={ketCourse ? "?" + new URLSearchParams({ level: ketLevel, grade, tab: key, ...(search.get("unit") ? { unit: search.get("unit")! } : {}) }) : tabHref(key)}
             aria-current={activeTab === key || key === "path" && activeTab === "overview" ? "page" : undefined}>
             <span><strong>{label}</strong><small>{description}</small></span>
             <span className="studio-mode-icon"><Icon size={30} aria-hidden="true" /></span>
           </Link>
         ))}
       </nav>
-      <nav className="studio-tools" aria-label={t("课程工具")}>
-        {([
-          ["materials", "课程资料", FolderOpen],
-          ["tutor", "AI Tutor", Sparkles],
-          ["practice", "练习", ClipboardList],
-          ["notes", "笔记", NotebookPen],
-        ] as const).map(([key, label, Icon]) => (
-          <Link key={key} to={"?tab=" + key} aria-current={activeTab === key ? "page" : undefined}>
-            <Icon size={17} aria-hidden="true" />{t(label)}
-          </Link>
-        ))}
-      </nav>
       <div className="studio-book">
+      {ketCourse ? <KetOutline courseId={ketCourse.id} level={ketLevel} grade={grade} unit={search.get("unit")} tab={activeTab} shortcutsOnly={toolTab} /> : !displayedCourseId ? <>
+      <div className="study-shortcuts">
+        <section className="study-resume" aria-label="继续学习"><div><strong>继续学习</strong><span>暂无匹配课程</span></div></section>
+        <section className="study-resume" aria-label="待复习"><div><strong>待复习</strong><span>暂无匹配课程</span></div></section>
+        <CourseChallengeList key={subject} subject={subject} />
+        <CourseLearningStatus courseId={"unmatched:" + subject + ":" + grade} />
+      </div>
+      <section className="card resource-card-pad">
+        <h2>{learningModes.find(mode => mode.key === activeTab)?.label ?? "课程学习"}</h2>
+        <p>{grade}暂无匹配的{subject}课程。</p>
+        <div className="resource-actions">
+          {gradeBooks.length > 0 && <button className="btn" type="button" onClick={() => document.getElementById("studio-textbook")?.focus()}>切换教材</button>}
+          <Link className="btn primary" to="/courses/manage">管理课程与教材关联</Link>
+        </div>
+      </section></> : <>
+      <div className="study-shortcuts">
       {isMathSample ? <VertexContinue /> : resumeUnit ? <section className="study-resume" aria-label="继续学习">
         <div><strong>继续学习</strong><span>{resumeUnit}</span></div>
-        <Link className="btn primary" to={lessonClassPath(resumeUnit, "explain", false, course.id)}>继续上课</Link>
-      </section> : firstMaterial && <section className="study-resume" aria-label="继续学习">
+        <Link className="btn primary" to={gradeSixLessons[resumeUnit] && course.id === "grade-six-maths"
+          ? lessonClassPath(resumeUnit, "explain", false, course.id, search)
+          : "?" + new URLSearchParams({ ...Object.fromEntries(search), tab: "path", unit: resumeUnit })}>{lastUnit ? "继续学习" : "开始学习"}</Link>
+      </section> : firstMaterial ? <section className="study-resume" aria-label="继续学习">
         <div><strong>继续学习</strong><span>{firstMaterial.title}</span></div>
-        <Link className="btn primary" to={materialHref(firstMaterial.id, firstMaterial.page)}>继续阅读</Link>
+        <Link className="btn primary" to={materialHref(firstMaterial.id, firstMaterial.page)}>阅读资料</Link>
+        <Link className="btn" to={tabHref("practice")}>用资料练习</Link>
+      </section> : <section className="study-resume" aria-label="继续学习">
+        <strong>继续学习</strong>{course.units.length ? <Link className="btn primary" to={tabHref("path")}>查看章节</Link> : <button className="btn primary" type="button" onClick={() => setEditor("attach")}>关联资料</button>}
+      </section>}
+      <section className="study-resume" aria-label="待复习">
+        <div><Link className="study-review-heading" to={tabHref("review")} aria-current={activeTab === "review" ? "page" : undefined}><strong>待复习</strong></Link><span>{reviewCount ? `今天 ${reviewCount} 项待复习` : nextReviewDate ? `下次复习 · ${nextReviewDate}` : "暂无待复习内容"}</span></div>
+        {firstReviewHref && <Link className="btn primary" to={firstReviewHref}>开始复习</Link>}
+      </section>
+      <CourseChallengeList key={subject} subject={subject} />
+      <CourseLearningStatus courseId={course.id} />
+      </div>
+      <CourseMemory courseId={course.id} />
+
+      {activeTab === "review" && <section className="card resource-card-pad study-review">
+        <h2>待复习</h2>
+        {isMathSample && <VertexReview />}
+        {reviewItems.map(item => <div className="resource-list-row" key={item.id}>
+          {item.dueDate && item.dueDate > todayKey()
+            ? <><span className="resource-list-text">{item.title}</span><small>{item.dueDate} 开放</small></>
+            : <Link className="resource-list-text" to={item.href}>{item.title}{item.dueDate && " · 开始复习"}</Link>}
+          {!item.dueDate && <button type="button" className="btn" onClick={() => completeCourseReview(course.id, item.id)}>完成复习</button>}
+        </div>)}
+        {!reviewCount && !reviewItems.length && <p className="muted">暂无待复习内容。 <Link to={tabHref(isMathSample || gradeSixUnits.length ? "mock" : "practice")}>去做练习</Link></p>}
       </section>}
       {(activeTab === "overview" || activeTab === "path") && <ChapterWorkspace key={course.id} course={course} material={firstMaterial} completeCount={completeCount} />}
       {activeTab === "knowledge" && <ChapterWorkspace key={course.id + "-knowledge"} course={course} material={firstMaterial} knowledge />}
-      {activeTab === "mock" && (isMathSample ? <VertexMockTest /> : gradeSixUnits.length ? <GradeSixMockTest key={course.id} course={course} /> : <section className="card resource-card-pad"><h2>模拟测试</h2><p className="muted">这门课暂时没有模拟卷。</p><Link to="?tab=practice">查看课程练习</Link></section>)}
+      {activeTab === "mock" && (isMathSample ? <VertexMockTest /> : gradeSixUnits.length ? <GradeSixMockTest key={course.id} course={course} /> : <section className="card resource-card-pad"><h2>模拟测试</h2><p className="muted">这门课暂时没有模拟卷，可以用课程资料或粘贴的学习内容生成测验。</p><div className="resource-actions"><Link className="btn primary" to={"/tools/quiz?courseId=" + encodeURIComponent(course.id) + materialQuery}>生成测验</Link><Link className="btn" to={tabHref("practice")}>查看课程练习</Link></div></section>)}
+      {t(activeTab === "progress" && progressCard)}
+      </>}
+      {(ketCourse || displayedCourseId) && <>
       {t(activeTab === "materials" && materialsCard)}
+      {activeTab === "materials" && <CourseMaterialSearch courseId={ketCourse?.id ?? course.id} />}
       {t(activeTab === "tutor" && tutorCard)}
       {t(activeTab === "practice" && practiceCard)}
       {activeTab === "notes" && (
@@ -545,8 +703,19 @@ export function CourseHub() {
             : <p className="muted">{t("还没有笔记。在材料工作台可将摘要整理为课程笔记。")}</p>}
         </section>
       )}
-      {t(activeTab === "progress" && progressCard)}
-      {isMathSample && <VertexReview />}
+      </>}
+      <nav className="studio-tools" aria-label={t("课程工具")}>
+        {([
+          ["materials", "课程资料", FolderOpen],
+          ["tutor", "AI Tutor", Sparkles],
+          ["practice", "练习", ClipboardList],
+          ["notes", "笔记", NotebookPen],
+        ] as const).map(([key, label, Icon]) => (
+          <Link key={key} to={ketCourse ? "?" + new URLSearchParams({ level: ketLevel, grade, tab: key }) : tabHref(key)} aria-current={activeTab === key ? "page" : undefined}>
+            <Icon size={17} aria-hidden="true" />{t(label)}
+          </Link>
+        ))}
+      </nav>
       </div>
       </section>
       {editor === "upload" && <UploadForm courseId={course.id} onClose={() => setEditor(null)} />}
