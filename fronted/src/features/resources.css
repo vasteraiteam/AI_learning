@@ -98,6 +98,9 @@
   color:#182c4f;
   border-radius:24px;
 }
+.course-studio .lucide { flex:none; stroke-width:1.8; }
+.course-studio .studio-top .lucide,
+.course-studio .studio-tools .lucide { width:18px; height:18px; }
 .studio-top { display:flex; align-items:center; gap:20px; margin-bottom:20px; }
 .studio-top .study-subjects { flex:1; min-width:0; padding-block:5px 8px; }
 .studio-top .study-subjects a { display:inline-flex; align-items:center; gap:8px; color:#395785; }
@@ -133,10 +136,11 @@
 .studio-mode strong,.studio-mode small { display:block; }
 .studio-mode small { margin-top:4px; }
 .studio-mode-icon {
-  display:grid; place-items:center; flex:none; width:54px; aspect-ratio:1;
-  border:1px solid #fff9; border-radius:17px; background:#ffffff60;
-  box-shadow:0 4px 8px #29446b1a; transform:rotate(8deg);
+  display:grid; place-items:center; flex:none; width:48px; aspect-ratio:1;
+  border:1px solid #fff9; border-radius:14px; background:#ffffff60;
 }
+.studio-mode-icon svg { width:24px; height:24px; }
+.studio-mode[aria-current] .studio-mode-icon { background:#ffffff24; border-color:#ffffff70; }
 .studio-book { padding:clamp(12px,2.5vw,24px); border:1px solid #fff; border-radius:22px; background:#f5faffb8; }
 .studio-book .study-workspace { background:#eff7ffb8; border-color:#fff; box-shadow:none; }
 .studio-book .study-directory { background:#deedff80; }
@@ -144,8 +148,9 @@
 .studio-book .study-lesson-entry:hover { background:#e3eeff; }
 .study-lesson-icon {
   display:grid; place-items:center; flex:none; width:36px; aspect-ratio:1;
-  border-radius:50%; color:#fff; background:#365ccd;
+  border:1px solid #d2e1f8; border-radius:11px; color:#315cba; background:#edf4ff;
 }
+.study-lesson-icon svg { width:19px; height:19px; }
 .study-lesson-entry .study-lesson-play { flex:none; margin-left:auto; }
 .studio-book .study-resume { background:#eef5ff; border-color:#dce7fa; }
 .studio-book .study-directory button[aria-pressed="true"] { background:#e3edff; color:#244db5; }

@@ -13,7 +13,7 @@ export function ClassroomEntries({ href, exampleLabel }: {
         const content = <>
           <span className="study-lesson-icon"><Icon size={19} aria-hidden="true" /></span>
           <span>{id === 'example' ? exampleLabel ?? label : label}</span>
-          {href && <Play className="study-lesson-play" size={14} fill="currentColor" aria-hidden="true" />}
+          {href && <Play className="study-lesson-play" size={16} aria-hidden="true" />}
         </>
         return href
           ? <Link key={id} className="btn study-lesson-entry" to={href(id)}>{content}</Link>
