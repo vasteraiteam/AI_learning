@@ -7,6 +7,8 @@ import type { Task } from '../core/store'
 import { Empty, MiaOrb, Problem } from '../core/ui'
 import { ProposalCard, useMia } from './mia'
 import { useLiveRefresh } from '../core/use-live-refresh'
+import { dismissPlanReminder, syncPlanTasks, updateAction, visibleTask } from '../core/learning-plan'
+import { PlanActionForm } from './learning-plan'
 
 const viewModes = ['清单', '时间线', '日历'] as const
 type ClassTask = { id: string; classroomId: string; classroomName: string; title: string; dueAt: string | null; status: 'not_submitted' | 'submitted' | 'feedback_published' }
@@ -14,6 +16,17 @@ type SharedGoal = { id: string; title: string; status: string; targetDate: strin
 
 export function Today() {
   const data = useData()
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const refresh = () => {
+      setNow(Date.now())
+      try { syncPlanTasks() } catch { setError('无法同步学习计划，请检查浏览器存储后重试。') }
+    }
+    refresh()
+    const timer = window.setInterval(refresh, 30_000)
+    window.addEventListener('focus', refresh)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh) }
+  }, [])
   const dayLabel = new Intl.DateTimeFormat(getLocale(), { month: 'long', day: 'numeric', weekday: 'short' })
   const mia = useMia()
   const [welcomeMessage, setWelcomeMessage] = useState('')
@@ -64,9 +77,11 @@ export function Today() {
     }).then(setClassTasks).catch(error => { if (error.name !== 'AbortError') setClassTaskError(t('暂时无法加载班级任务，请前往班级协作重试。')) })
     return () => controller.abort()
   }, [])
-  const sameDay = data.tasks.filter(item => item.date === date)
+  const visibleTasks = data.tasks.filter(visibleTask)
+  const duePlanReminders = visibleTasks.filter(task => !task.done && task.action?.remindAt && !task.action.remindedAt && Date.parse(task.action.remindAt) <= now)
+  const sameDay = visibleTasks.filter(item => item.date === date)
   const tasks = mode === '时间线' ? [...sameDay].sort((a,b) => a.time.localeCompare(b.time)) : sameDay
-  const todayCount = data.tasks.filter(item => item.date === todayKey() && !item.done).length
+  const todayCount = visibleTasks.filter(item => item.date === todayKey() && !item.done).length
   const pendingArchives = data.proposals.filter(item => item.kind === 'archive' && item.source?.taskId && item.status !== 'rejected')
   const currentDay = new Date()
   const monday = new Date(currentDay)
@@ -75,7 +90,7 @@ export function Today() {
 
   function safe(change: () => void) {
     setError('')
-    try { change() } catch { setError('无法将更改保存到浏览器，请检查存储后重试。') }
+    try { change() } catch (error) { setError(error instanceof Error ? error.message : '无法将更改保存到浏览器，请检查存储后重试。') }
   }
   function closeTaskForm() {
     setEditing(false); setEditingTaskId(undefined); setTaskTitle(''); setTaskCourse(''); setTaskBody(''); setTaskDate(todayKey()); setTime('16:30')
@@ -95,16 +110,21 @@ export function Today() {
   function calendar(className = '') {
     return <div className={'calendar-week ' + className} aria-label={t("本周日期")}>{week.map((day,index) =>
       <button type="button" key={todayKey(day)} className={todayKey(day) === date ? 'selected' : ''} aria-pressed={todayKey(day) === date}
-        aria-label={dayLabel.format(day)} onClick={() => setDate(todayKey(day))}><span>{weekdayShort(index)}</span><strong>{t(day.getDate())}</strong>{data.tasks.some(item => item.date === todayKey(day)) && <i />}</button>)}</div>
+        aria-label={dayLabel.format(day)} onClick={() => setDate(todayKey(day))}><span>{weekdayShort(index)}</span><strong>{t(day.getDate())}</strong>{visibleTasks.some(item => item.date === todayKey(day)) && <i />}</button>)}</div>
   }
 
   return <div className="page today-page">
     <section className="welcome-hero"><div className="welcome-copy"><div className="welcome-date-container"><button type="button" className="btn date-chip welcome-date welcome-date-link" aria-label={t("查看本周日程")} aria-expanded={showWeeklySchedule} aria-controls="weekly-schedule" onClick={() => setShowWeeklySchedule(value => !value)}><CalendarDays size={15} />{dayLabel.format(currentDay)}</button>{showWeeklySchedule && <div className="welcome-schedule-popover"><section id="weekly-schedule" tabIndex={-1} className="card aside-card"><div className="section-heading"><h2>{t("本周日程")}</h2><small className="muted">{formatDate(monday, { month: 'short', day: 'numeric' })}–{formatDate(week[6], { month: 'short', day: 'numeric' })}</small></div>{t(calendar())}
           <div className="aside-event"><Clock3 size={17}/><div><strong>{sameDay.find(task=>!task.done)?.title ?? t('当天没有待办')}</strong><small className="muted">{sameDay.find(task=>!task.done)?.time ?? t('安排一段自由学习时间')}</small></div></div>
-        </section></div>}</div><h1>{t("嗨，我是 Mia！")}<br/>{t("今天想学什么？")}</h1><details className="welcome-plan"><summary><span className="welcome-plan-icon" aria-hidden="true">📋</span><span className="welcome-plan-copy"><strong>{data.tasks.find(task => task.date === todayKey() && !task.done)?.title || (todayCount ? t("继续今天的学习") : t("今天的学习，由你安排"))}</strong><span>{t("今日计划 · ")}{t(todayCount ? `${todayCount} 项待完成` : "添加一项学习任务")}</span></span><ArrowRight size={20} className="welcome-plan-arrow" /></summary><div className="welcome-plan-content">        <section className="today-section" aria-label={t("今日计划区")}>
+        </section></div>}</div><h1>{t("嗨，我是 Mia！")}<br/>{t("今天想学什么？")}</h1><details className="welcome-plan"><summary><span className="welcome-plan-icon" aria-hidden="true">📋</span><span className="welcome-plan-copy"><strong>{visibleTasks.find(task => task.date === todayKey() && !task.done)?.title || (todayCount ? t("继续今天的学习") : t("今天的学习，由你安排"))}</strong><span>{t("今日计划 · ")}{t(todayCount ? `${todayCount} 项待完成` : "添加一项学习任务")}</span></span><ArrowRight size={20} className="welcome-plan-arrow" /></summary><div className="welcome-plan-content">        <section className="today-section" aria-label={t("今日计划区")}>
           <div className="section-heading"><h2>{t("今日计划")}</h2><div className="today-plan-actions"><button aria-label={t("添加任务")} className="btn btn-square" onClick={() => { if (editing) closeTaskForm(); else { setTaskDate(date); setEditing(true) } }}><Plus size={17}/></button>
             <div className="view-switch" aria-label={t("计划视图")}>{viewModes.map(item => <button key={item} aria-pressed={mode === item} onClick={() => setMode(item)}>{t(item)}</button>)}</div></div></div>
           {error && <Problem>{t(error)}</Problem>}
+          {duePlanReminders.map(task => <p key={task.id} role="status">
+            {t('学习提醒')} · {task.title}{' '}
+            <button className="btn" onClick={() => safe(() => { dismissPlanReminder(task.id); setDate(task.date); setExpanded(task.id) })}>{t('查看任务')}</button>
+            <button className="btn" onClick={() => safe(() => dismissPlanReminder(task.id))}>{t('知道了')}</button>
+          </p>)}
           {editing && <form className="card plan-form" onSubmit={event => {
             event.preventDefault()
             if (!taskTitle.trim()) return
@@ -137,15 +157,21 @@ export function Today() {
               return <div key={task.id} className="task-entry" data-testid="today-task">
                 <div className="task-line">
                   {mode === '时间线' && <time>{t(task.time)}</time>}
-                  <input type="checkbox" aria-label={t('完成任务：') + task.title} checked={task.done} onChange={event => patchTask(task.id, { done: event.target.checked })} />
+                  <input type="checkbox" aria-label={t('完成任务：') + task.title} checked={task.done} disabled={Boolean(task.action && data.learningPlans?.find(plan => plan.id === task.action?.planId)?.status !== 'active')} onChange={event => {
+                    const done = event.target.checked
+                    if (task.action) safe(() => updateAction(task.id, { status: done ? 'completed' : 'scheduled' }))
+                    else patchTask(task.id, { done })
+                  }} />
                   <button className="task-title" onClick={() => setExpanded(expanded === task.id ? undefined : task.id)} aria-expanded={expanded === task.id}><strong>{task.title}</strong><small>{t([name, task.done ? '已完成' : task.time].filter(Boolean).join(' · '))}</small></button>
                   <div className="task-end">{task.done && !proposal && <button className="btn soft" onClick={() => archive(task)}>{t("提议归入 Growth")}</button>}<span className={'badge ' + (task.done ? '' : task.priority === 'high' ? 'peach' : 'mint')}>{t(task.done ? '已完成' : task.priority === 'high' ? '优先' : '学习')}</span></div>
                 </div>
                 {expanded === task.id && <div className="task-details">
-                  <p>{task.body || t('暂无任务备注。')} <span className="muted">{t("来源 · ")}{t(task.origin === 'mia' ? 'Mia 确认建议' : task.origin === 'demo' ? '示例任务' : '手动添加')}</span></p>
+                  <p>{task.body || t('暂无任务备注。')} <span className="muted">{t("来源 · ")}{t(task.action ? '学习计划' : task.origin === 'mia' ? 'Mia 确认建议' : task.origin === 'demo' ? '示例任务' : '手动添加')}</span></p>
+                  {task.action ? <PlanActionForm key={task.date + task.time} task={task} plan={data.learningPlans?.find(plan => plan.id === task.action?.planId)} run={safe} /> : <>
                   <button className="btn" onClick={() => editTask(task)}>{t("编辑任务")}</button>
                   <button className="btn" onClick={() => {const day = new Date(task.date + 'T12:00'); day.setDate(day.getDate()+1); patchTask(task.id,{ date: todayKey(day) })}}>{t("延期一天")}</button>
                   <button className="btn" onClick={() => patchTask(task.id,{priority: task.priority === 'high' ? 'normal' : 'high'})}>{t("切换优先级")}</button>
+                  </>}
                   <button className="btn" onClick={() => mia.open(task.source)}>{t("找 Mia 协助")}</button>
                   {task.source?.artifactId && <Link className="btn soft" to={'/tools/artifacts/' + task.source.artifactId}>{t("打开复习练习")}</Link>}
                   {href && <Link className="btn" to={href}>{t("查看任务来源")}</Link>}

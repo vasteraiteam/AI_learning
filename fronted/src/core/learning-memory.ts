@@ -16,8 +16,12 @@ export function knowledgeStatus(evidence: LearningEvidence[]) {
 }
 
 export function addLearningEvidence(items: Omit<LearningEvidence, 'id' | 'createdAt'>[]) {
+  updateData(data => withLearningEvidence(data, items))
+}
+
+export function withLearningEvidence(data: Data, items: Omit<LearningEvidence, 'id' | 'createdAt'>[]): Data {
   const createdAt = new Date().toISOString()
-  updateData(data => ({ ...data, learningEvidence: [...(data.learningEvidence ?? []), ...items.map(item => ({ ...item, id: crypto.randomUUID(), createdAt }))].slice(-1000) }))
+  return { ...data, learningEvidence: [...(data.learningEvidence ?? []), ...items.map(item => ({ ...item, id: crypto.randomUUID(), createdAt }))].slice(-1000) }
 }
 
 export function removeLearningEvidence(id: string) {
@@ -25,10 +29,14 @@ export function removeLearningEvidence(id: string) {
 }
 
 export function scheduleKnowledgeReview(courseId: string, level: 'A1' | 'A2', grade: string, knowledge: string, passed: boolean, previousInterval = 0) {
+  setCourseReviewItems(courseId, [knowledgeReviewItem(courseId, level, grade, knowledge, passed, previousInterval)])
+  recordCoursePractice(courseId)
+}
+
+export function knowledgeReviewItem(courseId: string, level: 'A1' | 'A2', grade: string, knowledge: string, passed: boolean, previousInterval = 0) {
   const interval = passed ? Math.min(14, Math.max(3, previousInterval * 2)) : 1
   const date = new Date(); date.setDate(date.getDate() + interval)
   const id = `knowledge:${level}:${knowledge}`
   const query = new URLSearchParams({ level, grade, tab: 'review', knowledge })
-  setCourseReviewItems(courseId, [{ id, title: knowledge, href: '/courses/' + encodeURIComponent(courseId) + '?' + query, dueDate: todayKey(date), interval }])
-  recordCoursePractice(courseId)
+  return { id, title: knowledge, href: '/courses/' + encodeURIComponent(courseId) + '?' + query, dueDate: todayKey(date), interval }
 }

@@ -1,14 +1,19 @@
 import { useSyncExternalStore } from 'react'
 import { gradeSixUnits } from '../features/grade-six-maths'
+import type { LearningPlan, PlanAction, PlanContent } from './learning-plan'
 import type { LearningEvidence } from './learning-memory'
 
-export interface Source { courseId?: string; materialId?: string; page?: number; noteId?: string; artifactId?: string; taskId?: string }
+export interface Source { courseId?: string; planId?: string; materialId?: string; page?: number; noteId?: string; artifactId?: string; taskId?: string }
 export interface Profile { name: string; grade: string; school: string; region: string; city: string; curriculum: string; goal: string; miaStyle: string; miaLanguage: string; age: number }
 export interface CourseReviewItem { id: string; title: string; href: string; dueDate?: string; interval?: number; usedHint?: boolean }
 export interface Course { textbookId?: string; id: string; title: string; category: string; description: string; goal: string; units: string[]; matched?: boolean; completedUnits?: string[]; reviewItems?: CourseReviewItem[] }
 
 export function setCourseReviewItems(courseId: string, items: CourseReviewItem[], resolved: string[] = []) {
-  updateData(data => ({
+  updateData(data => withCourseReviewItems(data, courseId, items, resolved))
+}
+
+export function withCourseReviewItems(data: Data, courseId: string, items: CourseReviewItem[], resolved: string[] = []): Data {
+  return {
     ...data,
     courses: data.courses.map(course => {
       if (course.id !== courseId) return course
@@ -17,16 +22,22 @@ export function setCourseReviewItems(courseId: string, items: CourseReviewItem[]
       for (const item of items) reviewItems.set(item.id, item)
       return { ...course, reviewItems: [...reviewItems.values()] }
     }),
-  }))
+  }
 }
 export interface Material { id: string; title: string; courseId?: string; page: number; pageCount: number; size: number; createdAt: string; demoUrl?: string; kind?: 'pdf' | 'image' | 'text'; content?: string; version?: number }
 export interface Note { id: string; title: string; body: string; courseId?: string; source?: Source; createdAt: string }
 export interface Project { id: string; title: string; description: string; createdAt: string; courseId?: string }
 export interface Artifact { id: string; title: string; body: string; toolId: string; courseId?: string; source?: Source; createdAt: string }
-export interface Task { id: string; title: string; body: string; done: boolean; date: string; time: string; priority: 'normal' | 'high'; source?: Source; origin: 'student' | 'mia' | 'demo'; proposalId?: string }
+export interface Task { id: string; title: string; body: string; done: boolean; date: string; time: string; priority: 'normal' | 'high'; source?: Source; origin: 'student' | 'mia' | 'demo'; proposalId?: string; action?: PlanAction }
 export interface GrowthRecord { id: string; title: string; body: string; kind: 'learning' | 'grade' | 'achievement' | 'activity' | 'portfolio' | 'goal' | 'reflection'; source?: Source; createdAt: string; recordDate?: string; origin?: 'manual' | 'ocr' | 'agent'; confirmed?: boolean; score?: string; term?: string; school?: string; curriculum?: string; year?: string; attachment?: { name: string; blobId: string } }
 export interface Proposal { id: string; title: string; body: string; kind: 'review' | 'archive'; status: 'pending' | 'running' | 'done' | 'rejected'; source?: Source; record?: Omit<GrowthRecord,'id'|'createdAt'>; createdAt: string; threadId?: string; error?: string }
 export interface Data {
+  learningPlans?: LearningPlan[];
+  learningPlanDrafts?: Record<string, { id: string; version: number; content: PlanContent }>;
+  ketClassProgress?: Record<string, { unit: string; activity: 'explain' | 'example' | 'practice'; index: number; finished: boolean }>;
+  ketCompletedUnits?: Record<string, string[]>;
+  ketLevels?: Record<string, 'A1' | 'A2'>;
+  ketMockAttempts?: Record<string, { answers: (number | null)[]; index: number; submitted: boolean }>;
   learningEvidence?: LearningEvidence[];
   courseLearningDays?: Record<string, string[]>;
   gradeSixDemoInstalled?: boolean;
@@ -44,12 +55,14 @@ export const STORE_KEY = 'ailo.student.v1'
 export const todayKey = (day = new Date()) => [day.getFullYear(), String(day.getMonth() + 1).padStart(2,'0'), String(day.getDate()).padStart(2,'0')].join('-')
 
 export function recordCoursePractice(courseId: string) {
-  updateData(data => {
-    const days = data.courseLearningDays?.[courseId] ?? []
-    const today = todayKey()
-    if (days.includes(today)) return data
-    return { ...data, courseLearningDays: { ...data.courseLearningDays, [courseId]: [...days, today] } }
-  })
+  updateData(data => withCoursePractice(data, courseId))
+}
+
+export function withCoursePractice(data: Data, courseId: string): Data {
+  const days = data.courseLearningDays?.[courseId] ?? []
+  const today = todayKey()
+  if (days.includes(today)) return data
+  return { ...data, courseLearningDays: { ...data.courseLearningDays, [courseId]: [...days, today] } }
 }
 
 export function completeCourseReview(courseId: string, id: string) {
@@ -63,7 +76,7 @@ export const sourceHref = (source?: Source): string | undefined => {
   if (source?.materialId) return materialHref(source.materialId, source.page)
   if (source?.noteId) return noteHref(source.noteId)
   if (source?.artifactId) return '/tools/artifacts/' + source.artifactId
-  if (source?.courseId) return '/courses/' + source.courseId
+  if (source?.courseId) return '/courses/' + source.courseId + (source.planId ? '?tab=plan' : '')
 }
 
 export function initialData(): Data {

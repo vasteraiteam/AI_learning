@@ -3,12 +3,12 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { CourseLearningStatus } from './course-activity'
 import { completeCourseReview, setCourseReviewItems, todayKey, updateData, useData } from '../core/store'
-import { ketVoiceLessons } from './ket-voice-lessons'
 import { ClassroomEntries } from './classroom-entries'
 import { KetMock } from './ket-mock'
 import { CourseChallengeList } from './ket-challenge'
 import { KetLearningMemory, KetTenseReview, ketTenseKnowledge } from './ket-learning-memory'
 import { knowledgeEvidence, knowledgeStatus } from '../core/learning-memory'
+import { ketVoiceLessons } from './ket-voice-lessons'
 
 export const isKetCourse = (title: string) => title.trim().replace(/\s+/g, '').toUpperCase() === '剑桥英语KET'
 
@@ -53,6 +53,10 @@ export function KetOutline({ courseId, level, grade, unit, tab, shortcutsOnly = 
   const data = useData()
   const units = ketOutlines[level]
   const historyKey = courseId + ':ket:' + level
+  const progress = data.ketClassProgress?.[historyKey]
+  const resume = progress && !progress.finished ? progress : undefined
+  const completedUnits = new Set(data.ketCompletedUnits?.[historyKey])
+  if (progress?.finished && progress.activity === 'practice') completedUnits.add(progress.unit)
   const reviewPrefix = 'ket:' + level + ':'
   const remembered = data.lastCourseUnits?.[historyKey]
   const savedIndex = units.findIndex((_, index) => remembered === String(index + 1))
@@ -65,10 +69,32 @@ export function KetOutline({ courseId, level, grade, unit, tab, shortcutsOnly = 
   const dueItems = reviewItems.filter(item => !item.dueDate || item.dueDate <= todayKey())
   const inReview = reviewItems.some(item => item.id === reviewId)
   const unitHref = (index: number) => '?' + new URLSearchParams({ level, grade, unit: String(index + 1) })
+  const classHref = (unit: string, activity: 'explain' | 'example' | 'practice', index = 0) =>
+    '/courses/maths/lessons/vertex?' + new URLSearchParams({ ket: level, course: courseId, grade, unit, activity, stepIndex: String(index), tab: knowledge ? 'knowledge' : 'path' })
+  const continueUnit = String(Math.max(savedIndex, 0) + 1)
+  let continueHref = classHref(continueUnit, 'explain')
+  let continueLabel = '开始学习'
+  if (resume) {
+    continueHref = classHref(resume.unit, resume.activity, resume.index)
+    continueLabel = '继续学习'
+  } else if (progress?.finished && progress.unit === continueUnit) {
+    if (progress.activity === 'practice') {
+      if (continueUnit === ketVoiceLessons[level].unit) {
+        continueHref = '?' + new URLSearchParams({ level, grade, tab: 'mock' })
+        continueLabel = '查看单元小测'
+      } else {
+        continueHref = unitHref(Math.max(savedIndex, 0))
+        continueLabel = '查看已学单元'
+      }
+    } else {
+      continueHref = classHref(continueUnit, progress.activity === 'explain' ? 'example' : 'practice')
+      continueLabel = progress.activity === 'explain' ? '进入对话示范' : '进入随堂练习'
+    }
+  }
   const reviewHref = (id: string) => '?' + new URLSearchParams({ level, grade, tab: 'review', unit: id.slice(reviewPrefix.length) })
   const reviewTarget = (item: typeof reviewItems[number]) => item.id.startsWith('artifact:') || item.id.startsWith('knowledge:') ? item.href
-    : item.dueDate && item.id === reviewPrefix + ketVoiceLessons[level].unit
-      ? '/courses/maths/lessons/vertex?' + new URLSearchParams({ ket: level, course: courseId, grade, activity: 'practice', review: '1' })
+    : item.dueDate && units.some((_, index) => item.id === reviewPrefix + (index + 1))
+      ? '/courses/maths/lessons/vertex?' + new URLSearchParams({ ket: level, course: courseId, grade, unit: item.id.slice(reviewPrefix.length), activity: 'practice', review: '1' })
       : reviewHref(item.id)
 
   useEffect(() => {
@@ -83,12 +109,13 @@ export function KetOutline({ courseId, level, grade, unit, tab, shortcutsOnly = 
     <>
     <div className="study-shortcuts">
       <section className="study-resume" aria-label="继续学习">
-        <div><strong>继续学习</strong><span>Unit {Math.max(savedIndex, 0) + 1} · {units[Math.max(savedIndex, 0)][0]}</span></div>
-        <Link className="btn primary" to={unitHref(Math.max(savedIndex, 0))}>{savedIndex < 0 ? '开始学习' : '继续学习'}</Link>
+        <div><strong>继续学习</strong><span>{resume ? `Unit ${resume.unit} · ${units[Number(resume.unit) - 1]?.[0]} · 第 ${resume.index + 1} 步` : `Unit ${Math.max(savedIndex, 0) + 1} · ${units[Math.max(savedIndex, 0)][0]}`}</span></div>
+        <Link className="btn primary" to={continueHref}>{continueLabel}</Link>
       </section>
       <section className="study-resume" aria-label="待复习">
         <div><Link className="study-review-heading" to={'?' + new URLSearchParams({ level, grade, tab: 'review' })} aria-current={reviewing ? 'page' : undefined}><strong>待复习</strong></Link><span>{dueItems.length ? `今天 ${dueItems.length} 项待复习` : reviewItems.length ? '暂无到期复习' : '暂无待复习内容'}</span></div>
         {dueItems[0] && <Link className="btn primary" to={reviewTarget(dueItems[0])}>开始复习</Link>}
+        {dueItems[0]?.id === 'knowledge:A2:' + ketTenseKnowledge && <small>巩固习惯和正在发生的动作：做两道新题。</small>}
       </section>
       <CourseChallengeList subject="剑桥英语 KET" supportsResults />
       <CourseLearningStatus courseId={courseId} />
@@ -109,11 +136,12 @@ export function KetOutline({ courseId, level, grade, unit, tab, shortcutsOnly = 
     {!shortcutsOnly && (tab === 'mock' ? <KetMock key={level} level={level} courseId={courseId} grade={grade} /> : <section className="card study-workspace" aria-label={knowledge ? "KET 知识点学习" : "KET 单元学习"}>
       <aside className="study-directory is-open" aria-labelledby={directoryId}>
         <h2 id={directoryId}>{knowledge ? '知识点目录' : '单元目录'}</h2>
+        <p className="study-directory-progress">已完成随堂练习 {completedUnits.size}/{units.length}</p>
         <ol className="study-directory-items ket-unit-list">
           {units.map(([name, chinese, topic], index) => (
             <li key={name}>
               <Link to={unitHref(index) + (knowledge ? '&tab=knowledge' : '')} aria-current={index === current ? 'page' : undefined}>
-                <span>{knowledge ? topic : `Unit ${index + 1} · ${name}`}<small>{chinese}</small></span>
+                 <span>{knowledge ? topic : `Unit ${index + 1} · ${name}`}<small>{chinese}{completedUnits.has(String(index + 1)) && ' · 已练习'}</small></span>
                 <ChevronRight size={14} aria-hidden="true" />
               </Link>
             </li>
@@ -128,9 +156,7 @@ export function KetOutline({ courseId, level, grade, unit, tab, shortcutsOnly = 
         {level === 'A2' && current === 1 && <p>学习提示：{knowledgeStatus(knowledgeEvidence(data, courseId, level, ketTenseKnowledge))} <Link to={'?' + new URLSearchParams({ level, grade, tab: 'review', knowledge: ketTenseKnowledge })}>开始巩固</Link></p>}
         <h3>学习任务</h3>
         <p>{task}</p>
-        <ClassroomEntries exampleLabel="对话示范" href={ketVoiceLessons[level].unit === String(current + 1)
-          ? activity => '/courses/maths/lessons/vertex?' + new URLSearchParams({ ket: level, course: courseId, grade, activity, tab: knowledge ? 'knowledge' : 'path' })
-          : undefined} />
+        <ClassroomEntries exampleLabel="对话示范" href={activity => classHref(String(current + 1), activity)} />
         <div className="resource-actions">
           {inReview ? reviewItems.find(item => item.id === reviewId)?.dueDate
             ? <Link className="btn" to={'?' + new URLSearchParams({ level, grade, tab: 'review' })}>查看复习安排</Link>

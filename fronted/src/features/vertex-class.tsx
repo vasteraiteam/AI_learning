@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Mic, MicOff } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CourseChallenge } from './course-activity'
-import { recordCoursePractice, setCourseReviewItems, todayKey, updateData, useData } from '../core/store'
+import { recordCoursePractice, setCourseReviewItems, todayKey, updateData, useData, withCoursePractice, withCourseReviewItems } from '../core/store'
 import type { Data } from '../core/store'
 import { lessonActivities, quadraticLessons } from './course-lessons'
 import type { LessonActivity } from './course-lessons'
@@ -12,10 +12,10 @@ import { GradeSixFigure } from './grade-six-figure'
 import { ClassroomPlot } from './classroom-plot'
 import { classroomGuidance } from './classroom-guidance'
 import { CircleAreaClass } from './circle-area-class'
-import { ketVoiceLessons } from './ket-voice-lessons'
+import { getKetVoiceLesson, ketVoiceLessons } from './ket-voice-lessons'
 import { isKetCourse, ketOutlines } from './ket-outline'
 import { ClassroomDirectory } from './classroom-directory'
-import { knowledgeEvidence, knowledgeStatus } from '../core/learning-memory'
+import { addLearningEvidence, knowledgeEvidence, knowledgeStatus, scheduleKnowledgeReview } from '../core/learning-memory'
 import { ketTenseKnowledge } from './ket-learning-memory'
 import './vertex-class.css'
 
@@ -49,6 +49,7 @@ type Recognition = {
   continuous: boolean
   onresult: ((event: { resultIndex: number; results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null
   onspeechstart: (() => void) | null
+  onspeechend: (() => void) | null
   onerror: ((event: { error: string }) => void) | null
   onend: (() => void) | null
   start(): void
@@ -65,13 +66,28 @@ function ClassSession({ query }: { query: URLSearchParams }) {
   const data = useData()
   const ketLevel = query.get('ket')
   const ketCourse = data.courses.find(course => course.id === query.get('course') && isKetCourse(course.title))
-  const ket = ketCourse && (ketLevel === 'A1' || ketLevel === 'A2') ? ketVoiceLessons[ketLevel] : undefined
-  const [ketIndex, setKetIndex] = useState(0)
+  const ketUnit = query.get('unit')
+  const ketOutline = (ketLevel === 'A1' || ketLevel === 'A2') && ketOutlines[ketLevel].find((_, index) => String(index + 1) === ketUnit)
+  const hasKetCourse = Boolean(ketCourse)
+  const ket = useMemo(() => hasKetCourse && (ketLevel === 'A1' || ketLevel === 'A2') && (ketUnit === null || ketOutline)
+    ? getKetVoiceLesson(ketLevel, ketUnit, ketOutline ? ketOutline[0] + ' · ' + ketOutline[1] : '') : undefined,
+  [hasKetCourse, ketLevel, ketUnit, ketOutline])
+  const requestedStep = Number(query.get('stepIndex'))
+  const [ketIndex, setKetIndex] = useState(Number.isInteger(requestedStep) && requestedStep >= 0 && requestedStep < (ket?.steps.length ?? 0) ? requestedStep : 0)
+  const [ketBoardText, setKetBoardText] = useState('')
+  const ketSentence = useRef(0)
+  const [ketFinished, setKetFinished] = useState(false)
+  const [readingKet, setReadingKet] = useState(false)
+  const [ketAnswer, setKetAnswer] = useState('')
+  const [transferAnswer, setTransferAnswer] = useState<boolean>()
   const [ketReply, setKetReply] = useState('')
+  const [askingTutor, setAskingTutor] = useState(false)
+  const tutorRequest = useRef<AbortController | null>(null)
   const ketSteps = ket && (query.get('review') === '1' ? ket.reviewSteps : ket.steps)
   const ketStep = ketSteps?.[ketIndex]
   const ketUsedHint = useRef(false)
   const ketActivity = query.get('activity')
+  const ketReviewing = query.get('review') === '1'
   const ketTeaching = ketActivity === 'explain' || ketActivity === 'example'
   const ketTeachingText = ketStep && (ketActivity === 'explain'
     ? ketStep.feedback.replace(/^Good\. /, '')
@@ -115,6 +131,7 @@ function ClassSession({ query }: { query: URLSearchParams }) {
   const utterance = useRef<SpeechSynthesisUtterance | null>(null)
   const autoplayBlocked = useRef(false)
   const revealTimer = useRef<number | undefined>(undefined)
+  const speechStartTimer = useRef<number | undefined>(undefined)
   const lessonSentence = useRef(!lesson && review === null && progress.sentence ? progress.sentence + 1 : 0)
   const [written, setWritten] = useState('')
   const [writtenFeedback, setWrittenFeedback] = useState('')
@@ -141,11 +158,14 @@ function ClassSession({ query }: { query: URLSearchParams }) {
 
   const stopAudio = useCallback(() => {
     stopReveal()
+    window.clearTimeout(speechStartTimer.current)
     utterance.current = null
     window.speechSynthesis?.cancel()
   }, [stopReveal])
 
   useEffect(() => () => {
+    tutorRequest.current?.abort()
+    tutorRequest.current = null
     if (speech.current) {
       const recognition = speech.current
       speech.current = null
@@ -166,8 +186,8 @@ function ClassSession({ query }: { query: URLSearchParams }) {
     }
     const next = new SpeechSynthesisUtterance(text)
     autoplayBlocked.current = false
-    next.lang = ket ? 'en-GB' : 'zh-CN'
-    if (ket) {
+    next.lang = ket && !/\p{Script=Han}/u.test(text) ? 'en-GB' : 'zh-CN'
+    if (next.lang === 'en-GB') {
       const englishVoices = synthesis.getVoices().filter(voice => /^en(?:-|$)/i.test(voice.lang))
       const voice = englishVoices.find(voice => voice.localService && voice.lang.toLowerCase() === 'en-gb')
         ?? englishVoices.find(voice => voice.localService)
@@ -180,6 +200,7 @@ function ClassSession({ query }: { query: URLSearchParams }) {
     }
     utterance.current = next
     setMode(status)
+    next.onstart = () => window.clearTimeout(speechStartTimer.current)
     if (reveal) {
       let visible = 0
       const advance = (length: number) => {
@@ -189,18 +210,21 @@ function ClassSession({ query }: { query: URLSearchParams }) {
       }
       next.onstart = () => {
         if (utterance.current !== next) return
+        window.clearTimeout(speechStartTimer.current)
         advance(1)
         // Some system voices never report word boundaries.
         revealTimer.current = window.setInterval(() => advance(Math.min(text.length - 1, visible + 1)), 230)
       }
       next.onboundary = event => {
         if (utterance.current !== next) return
+        window.clearTimeout(speechStartTimer.current)
         stopReveal()
         advance(Math.min(text.length, event.charIndex + Math.max(1, event.charLength || 0)))
       }
     }
     next.onend = () => {
       if (utterance.current !== next) return
+      window.clearTimeout(speechStartTimer.current)
       stopReveal()
       reveal?.(text.length)
       utterance.current = null
@@ -209,49 +233,150 @@ function ClassSession({ query }: { query: URLSearchParams }) {
     }
     next.onerror = event => {
       if (utterance.current !== next) return
+      window.clearTimeout(speechStartTimer.current)
       stopReveal()
       utterance.current = null
       autoplayBlocked.current = event.error === 'not-allowed'
       setMode('请阅读字幕')
       if (ket) {
-        setPlaybackError(event.error === 'not-allowed' ? '请点击「播放老师语音」开启声音。'
+        setPlaybackError(event.error === 'not-allowed' ? '浏览器拦截了自动播放，点击右下角开启课堂声音。'
           : /^(language-unavailable|voice-unavailable|synthesis-unavailable)$/.test(event.error)
             ? '浏览器无法使用英语语音，请检查系统是否已安装英语语音后重试。'
             : '老师语音播放失败，请重试。')
       }
       onUnavailable?.()
     }
+    if (ket) {
+      speechStartTimer.current = window.setTimeout(() => {
+        if (utterance.current !== next) return
+        stopAudio()
+        autoplayBlocked.current = true
+        setPlaybackError('老师语音没有开始，点击右下角开启课堂声音。')
+        setMode('等待开启声音')
+        onUnavailable?.()
+      }, 3000)
+    }
+    synthesis.resume()
     synthesis.speak(next)
   }
 
-  function playKetStep(index: number) {
+  function playKetStep(index: number, sentence = 0) {
     const current = ketSteps?.[index]
     if (!current) {
-      setMode('播放结束')
+      finishKetTeaching(index - 1)
       return
     }
+    saveKetProgress(index, false)
     setKetIndex(index)
     const text = ketActivity === 'explain' ? current.feedback.replace(/^Good\. /, '')
       : ketActivity === 'example' ? current.prompt + ' ' + current.pattern.split(' / ')[0]
       : current.prompt
-    speak(text, ketTeaching ? '老师讲解中' : '老师提问中', () => {
-      if (ketTeaching) playKetStep(index + 1)
+    const parts = ketTeaching ? text.match(/[^.!?]+[.!?]*\s*/g) ?? [text] : [text]
+    const prefix = parts.slice(0, sentence).join('')
+    const segment = parts[sentence] ?? text
+    ketSentence.current = sentence
+    if (ketTeaching) setKetBoardText(prefix)
+    speak(segment, ketTeaching ? '老师讲解中' : '老师提问中', () => {
+      if (ketTeaching) {
+        if (sentence + 1 < parts.length) playKetStep(index, sentence + 1)
+        else playKetStep(index + 1)
+      }
       else setMode('等待作答')
-    })
+    }, ketTeaching ? length => setKetBoardText(prefix + segment.slice(0, length)) : undefined,
+    ketTeaching ? () => setKetBoardText(text) : undefined)
+  }
+
+  function finishKetTeaching(index = ketIndex) {
+    saveKetProgress(index, true)
+    setKetFinished(true)
+    setMode('播放结束')
+  }
+
+  function readKetStep() {
+    stopAudio()
+    if (!readingKet) {
+      setPlaybackError('')
+      setReadingKet(true)
+      setMode('阅读中')
+    } else if (ketSteps?.[ketIndex + 1]) {
+      saveKetProgress(ketIndex + 1, false)
+      setKetIndex(ketIndex + 1)
+    } else finishKetTeaching()
+  }
+
+  function saveKetProgress(index: number, finished: boolean) {
+    updateData(previous => withKetProgress(previous, index, finished))
+  }
+
+  function withKetProgress(previous: Data, index: number, finished: boolean): Data {
+    if (!ket || !ketCourse || ketReviewing) return previous
+    const key = ketCourse.id + ':ket:' + ketLevel
+    const activity = ketActivity === 'explain' || ketActivity === 'example' ? ketActivity : 'practice'
+    const completed = previous.ketCompletedUnits?.[key] ?? []
+    return {
+      ...previous,
+      ketClassProgress: { ...previous.ketClassProgress, [key]: { unit: ket.unit, activity, index, finished } },
+      lastCourseUnits: { ...previous.lastCourseUnits, [key]: ket.unit },
+      ketCompletedUnits: finished && activity === 'practice' && !completed.includes(ket.unit)
+        ? { ...previous.ketCompletedUnits, [key]: [...completed, ket.unit] } : previous.ketCompletedUnits,
+    }
+  }
+
+  function answerKetPractice(text: string, readAloud = true) {
+    if (!ketStep || !ket || !ketCourse || !ketLevel) return
+    const correct = ketStep.accepts.test(text)
+    const next = correct ? ketSteps?.[ketIndex + 1] : undefined
+    if (!correct) ketUsedHint.current = true
+    if (ketLevel === 'A2' && ket.unit === '2' && ketIndex === 1) {
+      addLearningEvidence([{ courseId: ketCourse.id, level: 'A2', knowledge: ketTenseKnowledge, source: ketReviewing ? 'review' : 'practice', question: ketStep.prompt, correct }])
+      if (!correct) scheduleKnowledgeReview(ketCourse.id, 'A2', query.get('grade') ?? '', ketTenseKnowledge, false)
+    }
+    const reply = correct ? ketStep.feedback + (next ? ' ' + next.prompt : ' You have finished the practice.')
+      : 'Try an answer using this pattern. ' + ketStep.pattern
+    if (correct) {
+      setKetIndex(ketIndex + 1)
+      if (next) saveKetProgress(ketIndex + 1, false)
+      else {
+        const id = 'ket:' + ketLevel + ':' + ket.unit
+        const previous = ketCourse.reviewItems?.find(item => item.id === id)
+        const interval = ketReviewing && !ketUsedHint.current ? Math.min(14, Math.max(3, (previous?.interval ?? 1) * 2)) : 1
+        const due = new Date()
+        due.setDate(due.getDate() + interval)
+        updateData(data => withCoursePractice(withCourseReviewItems(withKetProgress(data, ketIndex, true), ketCourse.id, [{
+          id, title: 'Unit ' + ket.unit + ' · ' + ket.title, href: returnPath, dueDate: todayKey(due), interval, usedHint: ketUsedHint.current,
+        }]), ketCourse.id))
+      }
+    }
+    setKetReply(reply)
+    const feedbackDone = () => setMode(correct && !next ? '练习完成' : '等待作答')
+    if (readAloud) speak(reply, '老师回答中', feedbackDone, undefined, feedbackDone)
+    else {
+      stopAudio()
+      setPlaybackError('')
+      feedbackDone()
+    }
   }
 
   function playKetOpening() {
     if (!ket || !ketStep) return
+    saveKetProgress(ketIndex, false)
     if (ketIntroduced.current) {
       playKetStep(ketIndex)
       return
     }
-    const evidence = ketCourse && ketLevel === 'A2' ? knowledgeEvidence(data, ketCourse.id, ketLevel, ketTenseKnowledge) : []
+    const evidence = ketCourse && ketLevel === 'A2' && ket.unit === '2' ? knowledgeEvidence(data, ketCourse.id, ketLevel, ketTenseKnowledge) : []
     const reminder = evidence.length >= 2 && knowledgeStatus(evidence) === '建议巩固' ? ' We will also revisit the difference between habits and actions happening now.' : ''
     speak("Hello! I'm Mia. Today we're learning about " + ket.title.split(' · ')[0] + '.' + reminder + " Let's get started.", '老师开场中', () => {
       ketIntroduced.current = true
       playKetStep(ketIndex)
     })
+  }
+
+  function resumeKetLesson() {
+    if (ketFinished) { setMode('播放结束'); return }
+    if (!ketIntroduced.current) playKetOpening()
+    else if (ketTeaching) playKetStep(ketIndex, ketSentence.current)
+    else setMode('等待作答')
   }
 
   function readStep(start = lessonSentence.current) {
@@ -359,31 +484,57 @@ function ClassSession({ query }: { query: URLSearchParams }) {
       if (ket) {
         setMode('等待作答')
         if (!ketStep) return
-        if (!text.trim() || ketTeaching || !ketIntroduced.current) {
-          playKetOpening()
+        if (!text.trim()) {
+          resumeKetLesson()
           return
         }
         const repeat = /\b(repeat|again|pardon)\b/i.test(text)
         const help = /\b(help|example|hint|what does|how do)\b/i.test(text)
-        const correct = !repeat && !help && ketStep.accepts.test(text)
-        const next = correct ? ketSteps?.[ketIndex + 1] : undefined
-        if (!correct) ketUsedHint.current = true
-        const reply = repeat ? ketStep.prompt
-          : help ? 'Try this pattern. ' + ketStep.pattern
-          : correct ? ketStep.feedback + (next ? ' ' + next.prompt : ' You have finished the practice.')
-          : 'Try an answer using this pattern. ' + ketStep.pattern
-        setKetReply(reply)
-        if (correct) setKetIndex(ketIndex + 1)
-        if (correct && !next && ketCourse && ketLevel && ket) {
-          recordCoursePractice(ketCourse.id)
-          const id = 'ket:' + ketLevel + ':' + ket.unit
-          const previous = ketCourse.reviewItems?.find(item => item.id === id)
-          const interval = query.get('review') === '1' && !ketUsedHint.current ? Math.min(14, Math.max(3, (previous?.interval ?? 1) * 2)) : 1
-          const due = new Date()
-          due.setDate(due.getDate() + interval)
-          setCourseReviewItems(ketCourse.id, [{ id, title: 'Unit ' + ket.unit + ' · ' + ket.title, href: returnPath, dueDate: todayKey(due), interval, usedHint: ketUsedHint.current }])
+        const question = /^(?:mia[ ,]+)?(?:why|how|what|when|where|who|could you|can you|does|is it|do i|should i)\b|[?？]/i.test(text)
+        if (ketTeaching || !ketIntroduced.current || repeat || help || question) {
+          const resume = resumeKetLesson
+          if (repeat) {
+            setKetReply(ketStep.prompt)
+            speak(ketStep.prompt, '老师回答中', resume, undefined, resume)
+            return
+          }
+          async function answerQuestion() {
+            const token = sessionStorage.getItem('ailo.collaboration.token')
+            const request = new AbortController()
+            tutorRequest.current = request
+            setAskingTutor(true)
+            setMode('老师正在思考')
+            try {
+              if (!token) throw new Error('登录学生账号后可以使用 AI 问答。')
+              const response = await fetch('/api/v1/classroom/question', {
+                method: 'POST', signal: request.signal,
+                headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ question: text.slice(0, 800), context: [ketLevel, ket?.title, ketTeaching ? 'Teaching' : 'Live exercise', ketStep?.prompt, ketStep?.feedback, ketTeaching ? ketStep?.pattern : ''].join('\n') }),
+              })
+              if (response.status === 503) throw new Error('课堂 AI 服务尚未配置。')
+              if (response.status === 429) throw new Error('提问太快，请稍后重试。')
+              if (!response.ok) throw new Error('暂时无法获取 AI 回答，请稍后重试。')
+              const { answer } = await response.json()
+              if (request.signal.aborted) return
+              setKetReply(answer)
+              speak(answer, '老师回答中', resume, undefined, resume)
+            } catch (reason) {
+              if (request.signal.aborted) return
+              setKetReply('')
+              setError(reason instanceof TypeError ? '语音问答连接中断，请稍后重试。' : (reason as Error).message)
+              resume()
+            } finally {
+              if (tutorRequest.current === request) {
+                tutorRequest.current = null
+                setAskingTutor(false)
+              }
+            }
+          }
+          if (!ketTeaching) ketUsedHint.current = true
+          void answerQuestion()
+          return
         }
-        speak(reply, '老师回答中', () => setMode(correct && !next ? '练习完成' : '等待作答'))
+        answerKetPractice(text)
         return
       }
       if (adaptive) {
@@ -397,6 +548,11 @@ function ClassSession({ query }: { query: URLSearchParams }) {
   })
 
   function toggleMic() {
+    if (ket && autoplayBlocked.current) {
+      if (ketIntroduced.current && ketTeaching) playKetStep(ketIndex, ketSentence.current)
+      else playKetOpening()
+      return
+    }
     if (speech.current) {
       stopRecognition.current?.()
       return
@@ -413,19 +569,26 @@ function ClassSession({ query }: { query: URLSearchParams }) {
     recognition.lang = ket ? 'en-GB' : 'zh-CN'
     recognition.continuous = true
     let closingTimer: number | undefined
+    let silenceTimer: number | undefined
     function finish(message = '') {
       if (speech.current !== recognition) return
       window.clearTimeout(closingTimer)
+      window.clearTimeout(silenceTimer)
       speech.current = null
       stopRecognition.current = null
       setMic('off')
       const text = [...previousSegments, ...transcript].join(' ').trim()
       setHeard(text)
       setError(message || (text ? '' : '没有听清，请重新开麦再说一遍。'))
-      finishVoiceTurn.current(text)
+      if (message && !text) {
+        if (ket) resumeKetLesson()
+        else setMode('语音不可用')
+      }
+      else finishVoiceTurn.current(text)
     }
     stopRecognition.current = () => {
       if (closingTimer !== undefined) return
+      window.clearTimeout(silenceTimer)
       setMic('closing')
       setMode('正在处理语音')
       closingTimer = window.setTimeout(() => {
@@ -436,7 +599,15 @@ function ClassSession({ query }: { query: URLSearchParams }) {
       try { recognition.stop() } catch { finish() }
     }
     recognition.onspeechstart = () => {
+      window.clearTimeout(silenceTimer)
       if (speech.current === recognition) setMode('正在听')
+    }
+    recognition.onspeechend = () => {
+      if (!ket || speech.current !== recognition || closingTimer !== undefined) return
+      window.clearTimeout(silenceTimer)
+      silenceTimer = window.setTimeout(() => {
+        if (speech.current === recognition) stopRecognition.current?.()
+      }, 2200)
     }
     recognition.onresult = event => {
       if (speech.current !== recognition) return
@@ -510,7 +681,14 @@ function ClassSession({ query }: { query: URLSearchParams }) {
       return <Link to={directory}>返回章节目录</Link>
     }
   } else if (!ket && !data.courses.some(course => course.id === 'maths' && course.units.includes('顶点与对称轴'))) return <Link to="/courses">返回课程</Link>
-  if (ket && ketCourse) return <div className="resource-page vertex-page">
+  if (ket && ketCourse && (ketLevel === 'A1' || ketLevel === 'A2')) {
+    const courseHref = '/courses/' + encodeURIComponent(ketCourse.id)
+    const grade = query.get('grade') ?? ''
+    const nextTeaching = new URLSearchParams(query)
+    nextTeaching.delete('stepIndex')
+    nextTeaching.set('activity', ketActivity === 'explain' ? 'example' : 'practice')
+    const canTakeMock = ket.unit === ketVoiceLessons[ketLevel].unit
+    return <div className="resource-page vertex-page">
     <header className="vertex-header"><Link to={returnPath}>← 返回 KET 单元目录</Link><h1>{ketLevel} · {ket.title}</h1></header>
     <div className="vertex-classroom">
       <ClassroomDirectory current={ketLevel + ':' + ket.unit} groups={(['A1', 'A2'] as const).map(level => ({
@@ -519,10 +697,13 @@ function ClassSession({ query }: { query: URLSearchParams }) {
           const unitId = String(index + 1)
           const next = new URLSearchParams(query)
           next.set('ket', level)
+          next.set('unit', unitId)
+          next.delete('review')
+          next.delete('stepIndex')
           return {
             id: level + ':' + unitId,
             label: topic + ' · ' + name,
-            href: ketVoiceLessons[level].unit === unitId ? vertexPath + '?' + next : undefined,
+            href: vertexPath + '?' + next,
           }
         }),
       }))} />
@@ -530,27 +711,63 @@ function ClassSession({ query }: { query: URLSearchParams }) {
       <section className="vertex-board vertex-board-voice" aria-label="课堂板书">
         <h2>{ketStep ? (query.get('review') === '1' ? '口语复习' : ketActivity === 'explain' ? '知识讲解' : ketActivity === 'example' ? '对话示范' : '随堂练习') + ' · ' + (ketIndex + 1) + ' / ' + (ketSteps?.length ?? 0) : '练习完成'}</h2>
         {(data.profile.school || data.profile.grade) && <small className="muted">当前学习档案：{[data.profile.school, data.profile.grade].filter(Boolean).join(' · ')}</small>}
-        {ketLevel === 'A2' && knowledgeStatus(knowledgeEvidence(data, ketCourse.id, 'A2', ketTenseKnowledge)) === '建议巩固' && <p>学习提示：上次练习中，时态知识点建议巩固。</p>}
+        {ketLevel === 'A2' && ket.unit === '2' && knowledgeStatus(knowledgeEvidence(data, ketCourse.id, 'A2', ketTenseKnowledge)) === '建议巩固' && <p>学习提示：上次练习中，时态知识点建议巩固。</p>}
         {ketStep && <>
-          <p lang="en">{ketTeaching ? ketTeachingText : ketStep.prompt}</p>
-          <button className="btn" type="button" disabled={mic !== 'off'} onClick={playKetOpening}>播放老师语音</button>
+          <p lang="en">{ketTeaching ? (playbackError || readingKet ? ketTeachingText : ketBoardText) : ketStep.prompt}</p>
         </>}
         {heard && <p>听到「{heard}」</p>}
         {ketReply && <p lang="en" aria-live="polite">{ketReply}</p>}
         {error && <p role="alert">{error}</p>}
         {playbackError && <p role="status">{playbackError}</p>}
-        {ketStep && <p className="muted">{ketTeaching ? '可以说 “Can you repeat?” 请老师重说。' : '用英语回答，或说 “Can you repeat?” 请老师重说。'}</p>}
+        {ketFinished && ketActivity === 'explain' && ketLevel === 'A2' && ket.unit === '2' && <div aria-label="课后变式题">
+          <p lang="en">Leo usually walks to school. Look! He ___ his bike now.</p>
+          {transferAnswer === undefined ? ['rides', 'is riding'].map((choice, index) => <button key={choice} type="button" className="btn" onClick={() => {
+            const correct = index === 1
+            setTransferAnswer(correct)
+            addLearningEvidence([{ courseId: ketCourse.id, level: 'A2', knowledge: ketTenseKnowledge, source: 'practice', question: 'Look! He ___ his bike now.', correct }])
+            if (!correct) scheduleKnowledgeReview(ketCourse.id, 'A2', query.get('grade') ?? '', ketTenseKnowledge, false)
+            else recordCoursePractice(ketCourse.id)
+          }}>{choice}</button>) : <p role="status">{transferAnswer ? '答对了。' : '答错了，已安排明天复习。'}Look 和 now 表示动作正在发生，所以用 is riding。</p>}
+        </div>}
+        {ketStep && ketTeaching && !ketFinished && <button className="btn" type="button" onClick={readKetStep}>
+          {!readingKet ? '改用文字阅读' : ketSteps?.[ketIndex + 1] ? '阅读下一步' : '完成阅读'}
+        </button>}
+        {ketStep && !ketTeaching && <>
+          <p className="muted">可以开麦或输入英语作答。说 “Can you repeat?” 可请老师重说。</p>
+          <form className="resource-form" onSubmit={event => {
+            event.preventDefault()
+            const answer = ketAnswer.trim()
+            if (!answer) return
+            setError('')
+            setKetAnswer('')
+            answerKetPractice(answer, false)
+          }}>
+            <label>输入英语答案<input value={ketAnswer} maxLength={800} onChange={event => setKetAnswer(event.target.value)} /></label>
+            <div className="resource-actions"><button className="btn" disabled={!ketAnswer.trim() || mic !== 'off' || askingTutor}>提交文字答案</button></div>
+          </form>
+        </>}
+        <div className="resource-actions">
+          {ketTeaching && ketFinished && <Link className="btn primary" to={'?' + nextTeaching.toString()}>
+            {ketActivity === 'explain' ? '进入对话示范' : '进入随堂练习'}
+          </Link>}
+          {!ketStep && (ketReviewing
+            ? <Link className="btn primary" to={courseHref + '?' + new URLSearchParams({ level: ketLevel, grade, tab: 'review' })}>返回待复习</Link>
+            : canTakeMock
+              ? <Link className="btn primary" to={courseHref + '?' + new URLSearchParams({ level: ketLevel, grade, tab: 'mock' })}>进入单元小测</Link>
+              : <Link className="btn primary" to={returnPath}>返回单元</Link>)}
+        </div>
       </section>
-      {ketStep && <div className="vertex-voice">
+      {ketStep && !readingKet && !ketFinished && <div className="vertex-voice">
         <span className="vertex-voice-status" role="status">{mode}</span>
-        <button type="button" className="vertex-mic" aria-label="课堂麦克风" aria-pressed={mic !== 'off'} disabled={mic === 'closing'} onClick={toggleMic}>
+        <button type="button" className="vertex-mic" aria-label="课堂麦克风" aria-pressed={mic !== 'off'} disabled={mic === 'closing' || askingTutor} onClick={toggleMic}>
           {mic === 'off' ? <MicOff size={18} /> : <Mic size={18} />}
-          {mic === 'off' ? '开启麦克风' : mic === 'closing' ? '处理中' : '说完了'}
+          {mic === 'off' ? autoplayBlocked.current ? '开启课堂声音' : '开启麦克风' : mic === 'closing' ? '处理中' : '说完了'}
         </button>
       </div>}
     </div>
     </div>
   </div>
+  }
   return <div className="resource-page vertex-page">
     <header className="vertex-header">
       <Link to={returnPath}>← {query.get('tab') === 'knowledge' ? '返回知识点目录' : '返回章节目录'}</Link>

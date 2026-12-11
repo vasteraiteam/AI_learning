@@ -2,6 +2,7 @@ import { CourseChallenge, CourseLearningStatus } from "./course-activity";
 import { CourseChallengeList, PendingChallenge } from "./ket-challenge";
 import { CourseMemory } from './course-memory';
 import { CourseMaterialSearch } from './course-material-search';
+import { CourseLearningPlan } from './learning-plan'
 import { addLearningEvidence, knowledgeStatus } from '../core/learning-memory';
 import { ClassroomEntries } from "./classroom-entries";
 import { textbookApi } from './textbooks'
@@ -13,7 +14,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  ArrowDownToLine, ArrowLeft, BookOpen, Camera, ChevronLeft, Target, ClipboardList,
+  ArrowDownToLine, ArrowLeft, BookOpen, CalendarDays, Camera, ChevronLeft, Target, ClipboardList,
   ChevronRight, ClipboardPaste, FileText, FolderOpen, Layers3, Link2, List, MessageCircle,
   Mic, NotebookPen, Plus, Search, Settings2, Sparkles, Sprout, Upload, CircleAlert, X,
 } from "lucide-react";
@@ -64,6 +65,34 @@ function Dialog({ title, subtitle, close, children }: { title: string; subtitle?
 }
 
 const emptyCourse = { title: "", category: "自定义", description: "", goal: "", units: [] as string[] };
+
+function KetSampleEntry() {
+  const navigate = useNavigate();
+  const [error, setError] = useState("");
+  return <div>
+    <button className="btn primary" type="button" onClick={() => {
+      let destination = "";
+      try {
+        updateData(previous => {
+          const existing = previous.courses.find(item => isKetCourse(item.title));
+          const course = existing ?? { ...emptyCourse, id: newId(), title: "剑桥英语 KET", category: "考试准备", description: "A1 基础与 A2 备考" };
+          destination = "/courses/" + encodeURIComponent(course.id) + (existing ? "?profile=1" : "?level=A2&unit=2");
+          return {
+            ...previous,
+            courses: existing ? previous.courses : [...previous.courses, course],
+            lastCourseId: course.id,
+            courseFilters: undefined,
+            ketLevels: existing ? previous.ketLevels : { ...previous.ketLevels, [course.id]: "A2" },
+          };
+        });
+        navigate(destination);
+      } catch {
+        setError("无法保存课程，请检查浏览器存储后重试。");
+      }
+    }}>进入剑桥英语 KET</button>
+    {error && <p role="alert" className="resource-error">{error}</p>}
+  </div>;
+}
 
 function CourseForm({ initial, onSave, onCancel, onRemove }: {
   initial?: Course; onSave: (course: Course) => void; onCancel: () => void; onRemove?: () => void;
@@ -176,7 +205,7 @@ export function Courses() {
   return (
     <div className="resource-page courses-page">
       <Header tag="COURSES" title={t("管理课程")}
-        actions={<>{data.courses.length > 0 && <Link className="btn" to="/courses">{t("返回学习")}</Link>}<button type="button" className="btn primary" onClick={() => setEditing(null)}><Plus size={16} />{t(" 新建课程")}</button></>} />
+        actions={<>{data.courses.length > 0 && <Link className="btn" to="/courses">{t("返回学习")}</Link>}<KetSampleEntry /><button type="button" className="btn primary" onClick={() => setEditing(null)}><Plus size={16} />{t(" 新建课程")}</button></>} />
       <section>
         <div className="title-row resource-section-title">
           <h2>{t("所有课程")}</h2>
@@ -227,7 +256,7 @@ export function Courses() {
 
 const courseTabs = [
   ["overview", "总览"], ["path", "学习路径"], ["materials", "课程资料"], ["tutor", "AI Tutor"],
-  ["practice", "练习"], ["notes", "笔记"], ["progress", "学习进度"],
+  ["practice", "练习"], ["notes", "笔记"], ["progress", "学习进度"], ["plan", "学习计划"],
 ] as const;
 
 function FileRow({ material, detail }: { material: Material; detail?: string }) {
@@ -454,7 +483,9 @@ export function CourseHub() {
   const requestedSubject = search.get("subject");
   const subject = requestedSubject && subjects.includes(requestedSubject) ? requestedSubject : courseChoice?.subject ?? course.title;
   const ketCourse = isKetCourse(subject) ? data.courses.find(item => isKetCourse(item.title)) : undefined;
-  const ketLevel = search.get("level") === "A2" ? "A2" : "A1";
+  const requestedKetLevel = search.get("level");
+  const ketLevel = requestedKetLevel === "A1" || requestedKetLevel === "A2" ? requestedKetLevel
+    : (ketCourse && data.ketLevels?.[ketCourse.id]) || "A1";
   const subjectBooks = books.filter(book => book.subject === subject && (regionalBooks.includes(book)
     || education?.selections.some(item => item.textbookId === book.id)));
   const sampleChoices = courseChoices.filter(item => item.subject === subject && !item.book);
@@ -500,7 +531,9 @@ export function CourseHub() {
   };
   if (!profileReady && sessionStorage.getItem("ailo.collaboration.token")) return <p className="empty" role="status">正在读取学生档案…</p>;
   if (ketCourse && ketCourse.id !== course.id) {
-    return <Navigate replace to={"/courses/" + encodeURIComponent(ketCourse.id) + "?" + new URLSearchParams({ level: ketLevel, grade })} />;
+    const next = new URLSearchParams({ level: ketLevel, grade });
+    if (search.get("tab") === "plan") next.set("tab", "plan");
+    return <Navigate replace to={"/courses/" + encodeURIComponent(ketCourse.id) + "?" + next} />;
   }
   if (!ketCourse && displayedCourseId && displayedCourseId !== course.id) {
     return <Navigate replace to={filterHref(displayedCourseId, subject, grade, selectedBook?.id)} />;
@@ -599,7 +632,11 @@ export function CourseHub() {
         ))}
       </nav>
       {ketCourse ? <div className="studio-textbook-switch">
-        <select aria-label="KET 学习阶段" value={ketLevel} onChange={event => navigate("?" + new URLSearchParams({ level: event.target.value, grade }))}>
+        <select aria-label="KET 学习阶段" value={ketLevel} onChange={event => {
+          const level = event.target.value === "A2" ? "A2" : "A1";
+          updateData(previous => ({ ...previous, ketLevels: { ...previous.ketLevels, [ketCourse.id]: level } }));
+          navigate("?" + new URLSearchParams({ level, grade }));
+        }}>
           <option value="A1">A1 基础</option>
           <option value="A2">A2 备考</option>
         </select>
@@ -624,6 +661,7 @@ export function CourseHub() {
           <option value="settings">{t("管理教材…")}</option>
         </select>
       </div>}
+      {!ketCourse && <KetSampleEntry />}
       <Link className="studio-manage" to="/courses/manage">{t("管理课程")}</Link>
       </div>
       <section className="studio-main" aria-label="课程学习">
@@ -639,7 +677,8 @@ export function CourseHub() {
         ))}
       </nav>
       <div className="studio-book">
-      {ketCourse ? <KetOutline courseId={ketCourse.id} level={ketLevel} grade={grade} unit={search.get("unit")} tab={activeTab} shortcutsOnly={toolTab} /> : !displayedCourseId ? <>
+      {activeTab === "plan" ? <CourseLearningPlan key={course.id} course={course} /> :
+      ketCourse ? <KetOutline courseId={ketCourse.id} level={ketLevel} grade={grade} unit={search.get("unit")} tab={activeTab} shortcutsOnly={toolTab} /> : !displayedCourseId ? <>
       <div className="study-shortcuts">
         <section className="study-resume" aria-label="继续学习"><div><strong>继续学习</strong><span>暂无匹配课程</span></div></section>
         <section className="study-resume" aria-label="待复习"><div><strong>待复习</strong><span>暂无匹配课程</span></div></section>
@@ -710,6 +749,7 @@ export function CourseHub() {
           ["tutor", "AI Tutor", Sparkles],
           ["practice", "练习", ClipboardList],
           ["notes", "笔记", NotebookPen],
+          ["plan", "学习计划", CalendarDays],
         ] as const).map(([key, label, Icon]) => (
           <Link key={key} to={ketCourse ? "?" + new URLSearchParams({ level: ketLevel, grade, tab: key }) : tabHref(key)} aria-current={activeTab === key ? "page" : undefined}>
             <Icon size={17} aria-hidden="true" />{t(label)}

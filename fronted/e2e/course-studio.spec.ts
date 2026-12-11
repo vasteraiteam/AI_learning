@@ -5,7 +5,7 @@ test('从学科切换进入 KET 并浏览 A1 和 A2 大纲', async ({ page }) =>
     const voice = { lang: 'en-US', localService: true }
     let clickedPlay = false
     document.addEventListener('click', event => {
-      if ((event.target as HTMLElement).closest('button')?.textContent === '播放老师语音') clickedPlay = true
+      if ((event.target as HTMLElement).closest('button')?.textContent === '开启课堂声音') clickedPlay = true
     }, true)
     window.speechSynthesis.getVoices = () => [voice as SpeechSynthesisVoice]
     Object.defineProperty(SpeechSynthesisUtterance.prototype, 'voice', { writable: true, value: null })
@@ -38,9 +38,27 @@ test('从学科切换进入 KET 并浏览 A1 和 A2 大纲', async ({ page }) =>
   await outline.getByRole('button', { name: '加入待复习' }).click()
   await page.getByLabel('KET 学习阶段').selectOption('A2')
   const tools = page.getByRole('navigation', { name: '课程工具' })
-  for (const [label, heading] of [['课程资料', '课程资料'], ['AI Tutor', '课程辅导'], ['练习', '课程练习'], ['笔记', '课程笔记']]) {
+  for (const [label, heading] of [['课程资料', '课程资料'], ['AI Tutor', '课程辅导'], ['练习', '课程练习'], ['笔记', '课程笔记'], ['学习计划', '学习计划']]) {
     await tools.getByRole('link', { name: label, exact: true }).click()
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
+    if (label === '学习计划') {
+      await page.getByLabel('学习目标', { exact: true }).fill('练习 KET 听力')
+      await page.getByRole('button', { name: '生成计划草稿' }).click()
+      await expect(page.getByLabel('计划名称')).toHaveValue('剑桥英语 KET学习计划')
+      const actionTitle = '做一套 KET 听力练习'
+      await page.getByLabel('行动名称').first().fill(actionTitle)
+      await page.getByLabel('行动日期').first().fill(await page.getByLabel('开始日期').inputValue())
+      await page.getByRole('button', { name: '预览任务变更' }).click()
+      await page.getByRole('button', { name: '确认学习计划' }).click()
+      await page.getByRole('link', { name: '查看今日任务' }).click()
+      await page.locator('.welcome-plan > summary').click()
+      const task = page.getByTestId('today-task').filter({ hasText: actionTitle })
+      await task.getByRole('checkbox').check()
+      await task.getByRole('button', { name: new RegExp(actionTitle) }).click()
+      await task.getByRole('link', { name: '查看任务来源' }).click()
+      await expect(page.getByText(/做一套 KET 听力练习.*已完成/)).toBeVisible()
+      await page.getByLabel('KET 学习阶段').selectOption('A2')
+    }
     await expect(page.getByLabel('KET 学习阶段')).toHaveValue('A2')
   }
   await page.getByRole('link', { name: /教材章节/ }).click()
@@ -51,21 +69,49 @@ test('从学科切换进入 KET 并浏览 A1 和 A2 大纲', async ({ page }) =>
   await expect(outline.getByRole('heading', { name: /Money and How to Spend It/ })).toBeVisible()
   await outline.getByRole('link', { name: '随堂练习', exact: true }).click()
   await expect(page.getByText('What are you looking for today?', { exact: true })).toBeVisible()
-  await expect(page.getByText('请点击「播放老师语音」开启声音。')).toBeVisible()
-  await page.getByRole('button', { name: '播放老师语音' }).click()
+  await expect(page.getByText('浏览器拦截了自动播放，点击右下角开启课堂声音。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '播放老师语音' })).toHaveCount(0)
+  await page.getByRole('button', { name: '课堂麦克风' }).click()
   await expect(page.locator('body')).toHaveAttribute('data-ket-speech', 'en-US What are you looking for today?')
   await expect(page.getByText('等待作答', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '课堂麦克风' })).toBeVisible()
   await page.getByRole('link', { name: /返回 KET 单元目录/ }).click()
+  const resume = page.getByRole('region', { name: '继续学习' })
+  await expect(resume).toContainText('Money and How to Spend It · 第 1 步')
+  await resume.getByRole('link', { name: '继续学习' }).click()
+  await expect(page.getByLabel('课堂板书')).toContainText('What are you looking for today?')
+  await expect(page).toHaveURL(/activity=practice.*stepIndex=0/)
+  await page.getByRole('link', { name: /返回 KET 单元目录/ }).click()
   await outline.getByRole('link', { name: '知识讲解', exact: true }).click()
   await expect(page.getByRole('heading', { name: '知识讲解 · 2 / 2' })).toBeVisible()
   await expect(page.locator('body')).toHaveAttribute('data-ket-played', /Hello! I'm Mia\.[\s\S]*I'm Mia\.[\s\S]*useful phrase[\s\S]*describes a habit/)
+  await page.getByRole('button', { name: 'rides', exact: true }).click()
+  await expect(page.getByText(/答错了，已安排明天复习/)).toBeVisible()
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ailo.student.v1')!).courses
+    .find((course: { id: string }) => course.id === 'ket-test').reviewItems?.some((item: { id: string }) => item.id.startsWith('knowledge:A2:')))).toBe(true)
   await expect(page.getByRole('button', { name: '下一步', exact: true })).toHaveCount(0)
   const directory = page.getByRole('navigation', { name: '课堂知识点' })
+  async function openClassroomDirectory() {
+    if (!await directory.isVisible()) await page.locator('.vertex-directory summary').click()
+  }
+  await openClassroomDirectory()
+  await expect(directory.getByRole('link')).toHaveCount(24)
   await expect(directory.getByRole('link', { name: /Money and How to Spend It/ })).toHaveAttribute('aria-current', 'page')
+  await directory.getByRole('link', { name: /Food for Life/ }).click()
+  await expect(page.getByRole('heading', { name: /A2 · Food for Life/ })).toBeVisible()
+  await page.getByRole('link', { name: /返回 KET 单元目录/ }).click()
+  await outline.getByRole('link', { name: '随堂练习', exact: true }).click()
+  await expect(page.getByLabel('课堂板书')).toContainText('Say you have an apple and some rice.')
+  await openClassroomDirectory()
   await directory.getByRole('link', { name: /In the City/ }).click()
   await expect(page.getByRole('heading', { name: /A1 · In the City/ })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '知识讲解 · 2 / 2' })).toBeVisible()
+  await page.getByRole('link', { name: /返回 KET 单元目录/ }).click()
+  await outline.getByRole('link', { name: '知识讲解', exact: true }).click()
+  const lessonEnd = page.getByRole('heading', { name: '知识讲解 · 2 / 2' })
+  const unlockAudio = page.getByRole('button', { name: '课堂麦克风' }).filter({ hasText: '开启课堂声音' })
+  await expect(lessonEnd.or(unlockAudio).first()).toBeVisible()
+  if (await unlockAudio.isVisible()) await unlockAudio.click()
+  await expect(lessonEnd).toBeVisible()
   await page.getByRole('link', { name: /返回 KET 单元目录/ }).click()
   await page.getByLabel('KET 学习阶段').selectOption('A1')
   await expect(page.getByRole('region', { name: '继续学习' })).toContainText('In the City')
@@ -108,7 +154,7 @@ test('课堂收到语音识别结果后等待学生说完再回答', async ({ pa
   await expect(page.locator('body')).toHaveAttribute('data-spoken', /先除以二/)
 })
 
-test('KET 样卷错题进入到期复习并可分享挑战', async ({ page }) => {
+test('KET 样卷错题进入到期复习，挑战登录返回后可回看成绩', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-02T12:00:00'))
   await page.goto('/')
   await page.getByRole('button', { name: '进入示例空间' }).click()
@@ -120,13 +166,15 @@ test('KET 样卷错题进入到期复习并可分享挑战', async ({ page }) =>
   })
   await page.goto('/courses/ket-mock-test?level=A2&grade=六年级&tab=mock')
   await expect(page.getByRole('heading', { name: 'A2 单元模拟测试' })).toBeVisible()
-  for (let i = 0; i < 3; i++) {
-    await page.locator('fieldset').getByRole('radio').first().check()
+  for (const [i, answer] of [0, 1, 1].entries()) {
+    await page.locator('fieldset').getByRole('radio').nth(answer).check()
     await page.getByRole('button', { name: i === 2 ? '交卷' : '下一题', exact: true }).click()
   }
   await expect(page.getByRole('status')).toContainText('答对 2/3')
   await page.getByRole('button', { name: '挑战同学' }).click()
-  await expect(page.getByRole('alert')).toContainText('请先登录学生账号')
+  await expect(page).toHaveURL(/\/login/)
+  await page.goBack()
+  await expect(page.getByText('答对 2/3 题')).toBeVisible()
   await page.getByRole('region', { name: '待复习', exact: true }).getByRole('link', { name: '待复习', exact: true }).click()
   await expect(page.getByText(/2026-12-03 开放/)).toBeVisible()
   await page.clock.setFixedTime(new Date('2026-12-03T12:00:00'))

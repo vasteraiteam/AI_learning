@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { KetChallengeCreate } from './ket-challenge'
-import { recordCoursePractice, setCourseReviewItems } from '../core/store'
-import { addLearningEvidence, scheduleKnowledgeReview } from '../core/learning-memory'
+import { todayKey, updateData, useData, withCoursePractice, withCourseReviewItems } from '../core/store'
+import type { CourseReviewItem } from '../core/store'
+import { knowledgeReviewItem, withLearningEvidence } from '../core/learning-memory'
 
 export const ketQuestions = {
   A1: [
@@ -16,29 +17,50 @@ export const ketQuestions = {
   ],
 }
 
+const emptyAttempt = { answers: [] as (number | null)[], index: 0, submitted: false }
+
 export function KetMock({ level, courseId, grade }: { level: 'A1' | 'A2'; courseId: string; grade: string }) {
-  const [answers, setAnswers] = useState<number[]>([])
-  const [index, setIndex] = useState(0)
-  const [submitted, setSubmitted] = useState(false)
+  const key = courseId + ':ket:' + level
+  const { answers, index, submitted } = useData().ketMockAttempts?.[key] ?? emptyAttempt
   const items = ketQuestions[level]
   const current = items[index]
+  const reviewLink = '?' + new URLSearchParams({ level, grade, tab: 'review' })
   const score = items.filter((item, i) => answers[i] === item.answer).length
+  function changeAttempt(change: (attempt: typeof emptyAttempt) => typeof emptyAttempt) {
+    updateData(data => ({
+      ...data,
+      ketMockAttempts: { ...data.ketMockAttempts, [key]: change(data.ketMockAttempts?.[key] ?? emptyAttempt) },
+    }))
+  }
   function submit() {
-    if (answers[index] === undefined) return
-    if (index < items.length - 1) { setIndex(index + 1); return }
-    const wrong = items.filter((item, i) => answers[i] !== item.answer)
-    addLearningEvidence(items.map((item, i) => ({ courseId, level, knowledge: level === 'A2' ? i < 2 ? '一般现在时与现在进行时' : '购物场景表达' : i === 1 ? '地点方位表达' : 'there is / there are', source: 'mock' as const, question: item.question, correct: answers[i] === item.answer })))
-    if (level === 'A2') {
-      if (answers[0] !== items[0].answer || answers[1] !== items[1].answer) scheduleKnowledgeReview(courseId, level, grade, '一般现在时与现在进行时', false)
-    }
-    const tomorrow = new Date()
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    for (const item of level === 'A2' ? wrong.filter(item => item === items[2]) : wrong) {
-      const dueDate = [tomorrow.getFullYear(), String(tomorrow.getMonth() + 1).padStart(2, '0'), String(tomorrow.getDate()).padStart(2, '0')].join('-')
-      setCourseReviewItems(courseId, [{ id: 'ket:' + level + ':' + item.unit, title: 'Unit ' + item.unit + ' · ' + item.title, href: '/courses/' + encodeURIComponent(courseId) + '?' + new URLSearchParams({ level, grade, unit: item.unit, tab: 'review' }), dueDate, interval: 1 }])
-    }
-    recordCoursePractice(courseId)
-    setSubmitted(true)
+    updateData(data => {
+      const attempt = data.ketMockAttempts?.[key] ?? emptyAttempt
+      if (attempt.submitted || attempt.answers[attempt.index] == null) return data
+      if (attempt.index < items.length - 1) {
+        return { ...data, ketMockAttempts: { ...data.ketMockAttempts, [key]: { ...attempt, index: attempt.index + 1 } } }
+      }
+      if (items.some((_, i) => attempt.answers[i] == null)) return data
+      const evidence = items.map((item, i) => ({
+        courseId, level, knowledge: level === 'A2' ? i < 2 ? '一般现在时与现在进行时' : '购物场景表达' : i === 1 ? '地点方位表达' : 'there is / there are',
+        source: 'mock' as const, question: item.question, correct: attempt.answers[i] === item.answer,
+      }))
+      const reviews: CourseReviewItem[] = []
+      if (level === 'A2' && evidence.slice(0, 2).some(item => !item.correct)) {
+        reviews.push(knowledgeReviewItem(courseId, level, grade, '一般现在时与现在进行时', false))
+      }
+      const unit = items[0]
+      if ((level === 'A2' ? evidence.slice(2) : evidence).some(item => !item.correct)) {
+        const tomorrow = new Date()
+        tomorrow.setDate(tomorrow.getDate() + 1)
+        const query = new URLSearchParams({ level, grade, unit: unit.unit, tab: 'review' })
+        reviews.push({
+          id: 'ket:' + level + ':' + unit.unit, title: 'Unit ' + unit.unit + ' · ' + unit.title,
+          href: '/courses/' + encodeURIComponent(courseId) + '?' + query, dueDate: todayKey(tomorrow), interval: 1,
+        })
+      }
+      const updated = withCoursePractice(withCourseReviewItems(withLearningEvidence(data, evidence), courseId, reviews), courseId)
+      return { ...updated, ketMockAttempts: { ...updated.ketMockAttempts, [key]: { ...attempt, submitted: true } } }
+    })
   }
   return <section className="card resource-card-pad">
     <h2>{level} 单元模拟测试</h2>
@@ -49,13 +71,24 @@ export function KetMock({ level, courseId, grade }: { level: 'A1' | 'A2'; course
         <p className="mock-test-question" data-result={answers[i] === item.answer ? 'correct' : 'incorrect'}>{i + 1}. {item.question} · {answers[i] === item.answer ? '答对' : '答错'}</p>
         <p>{item.explanation}</p>
       </div>)}
-      <div className="resource-actions"><button className="btn" onClick={() => { setAnswers([]); setIndex(0); setSubmitted(false) }}>再做一次</button><KetChallengeCreate level={level} answers={answers} /></div>
+      <div className="resource-actions">
+        <Link className="btn primary" to={reviewLink}>查看待复习</Link>
+        <button className="btn" onClick={() => changeAttempt(() => emptyAttempt)}>再做一次</button>
+        <KetChallengeCreate level={level} answers={answers.filter(answer => answer !== null)} />
+      </div>
     </> : <>
       <p>第 {index + 1} 题 / 共 {items.length} 题</p>
       <fieldset><legend className="mock-test-question">{index + 1}. {current.question}</legend>
-        <div className="mock-test-options">{current.options.map((option, i) => <label className="vertex-option" key={option}><input type="radio" name="ket-answer" checked={answers[index] === i} onChange={() => setAnswers(previous => { const next = [...previous]; next[index] = i; return next })} /> {option}</label>)}</div>
+        <div className="mock-test-options">{current.options.map((option, i) => <label className="vertex-option" key={option}>
+          <input type="radio" name="ket-answer" checked={answers[index] === i} onChange={() => changeAttempt(attempt => {
+            if (attempt.submitted) return attempt
+            const next = [...attempt.answers]
+            next[attempt.index] = i
+            return { ...attempt, answers: next }
+          })} /> {option}
+        </label>)}</div>
       </fieldset>
-      <div className="resource-actions"><button className="btn" disabled={!index} onClick={() => setIndex(index - 1)}>上一题</button><button className="btn primary" disabled={answers[index] === undefined} onClick={submit}>{index === items.length - 1 ? '交卷' : '下一题'}</button></div>
+      <div className="resource-actions"><button className="btn" disabled={!index} onClick={() => changeAttempt(attempt => ({ ...attempt, index: Math.max(0, attempt.index - 1) }))}>上一题</button><button className="btn primary" disabled={answers[index] == null} onClick={submit}>{index === items.length - 1 ? '交卷' : '下一题'}</button></div>
     </>}
   </section>
 }

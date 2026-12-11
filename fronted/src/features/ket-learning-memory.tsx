@@ -21,7 +21,7 @@ export function KetLearningMemory({ courseId, level, grade }: { courseId: string
     <p className="muted">保存在当前浏览器，可查看或删除记录。课程与挑战不会自动分享这些信息。</p>
     <p><strong>学校档案：</strong>{[data.profile.school, data.profile.grade, data.profile.curriculum].filter(Boolean).join(' · ') || '尚未填写'} <Link to="/settings">修改档案</Link></p>
     {level === 'A2' && <><p><strong>{ketTenseKnowledge}：</strong>{knowledgeStatus(relevant)} · 已有 {relevant.length} 条练习记录 <Link to={detailsHref}>查看知识点</Link></p>
-      {relevant.slice(-5).reverse().map(item => <div className="resource-list-row" key={item.id}><span>{item.source === 'mock' ? '模拟测试' : '巩固练习'} · {item.question} · {item.correct ? '答对' : '答错'}</span><button type="button" className="btn" onClick={() => removeLearningEvidence(item.id)}>删除记录</button></div>)}</>}
+      {relevant.slice(-5).reverse().map(item => <div className="resource-list-row" key={item.id}><span>{item.source === 'mock' ? '模拟测试' : item.source === 'practice' ? '课堂练习' : '巩固练习'} · {item.question} · {item.correct ? '答对' : '答错'}</span><button type="button" className="btn" onClick={() => removeLearningEvidence(item.id)}>删除记录</button></div>)}</>}
     {otherTopics.map(topic => {
       const topicItems = knowledgeEvidence(data, courseId, level, topic)
       return <div key={topic}><p><strong>{topic}：</strong>{knowledgeStatus(topicItems)} · 已有 {topicItems.length} 条练习记录</p>{topicItems.slice(-5).reverse().map(item => <div className="resource-list-row" key={item.id}><span>{item.question} · {item.correct ? '答对' : '答错'}</span><button type="button" className="btn" onClick={() => removeLearningEvidence(item.id)}>删除记录</button></div>)}</div>
