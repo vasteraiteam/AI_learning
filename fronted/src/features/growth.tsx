@@ -23,21 +23,7 @@ const tabs = [
   { id: 'goals', label: '目标与反思' },
 ] as const
 
-export function My() {
-  const data = useData()
-  const links = [
-    { to: '/me/growth', title: '成长记录', description: `${data.records.length} 条学习与成长记录`, tone: 'mint' },
-    { to: '/settings', title: '个人设置', description: '编辑档案、Mia 偏好与隐私', tone: 'lilac' },
-    { to: '/courses', title: '我的课程', description: `${data.courses.length} 门课程`, tone: 'sky' },
-    { to: '/space', title: '我的资料', description: `${data.materials.length} 份学习资料`, tone: 'peach' },
-  ]
-  return <div className="my-page">
-    <header className="title-row my-heading"><div><span className="eyebrow">MY SPACE</span><h1>{t("我的")}</h1><p className="muted">{t("管理你的学习档案、成长记录和个人内容。")}</p></div><div className="my-avatar" aria-hidden="true">{data.profile.name.charAt(0) || t('学')}</div></header>
-    <section className="card my-profile-card"><div><span className="eyebrow">{t("学生档案")}</span><h2>{data.profile.name || t('学习者')}</h2><p className="muted">{[t(data.profile.grade), t(data.profile.curriculum), data.profile.school].filter(Boolean).join(' · ') || t('完善档案，让学习内容更适合你。')}</p></div><Link className="btn" to="/settings">{t("编辑档案")}</Link></section>
-    <div className="my-grid">{links.map(item => <Link key={item.to} className="card my-entry" to={item.to}><span className={'my-entry-icon ' + item.tone}>{t(item.title).slice(0, 1)}</span><span><strong>{t(item.title)}</strong><small className="muted">{t(item.description)}</small></span><span aria-hidden="true">→</span></Link>)}</div>
-    <section className="card my-coming"><h2>{t("更多个人功能")}</h2><p className="muted">{t("后续可在这里加入学习统计、收藏内容、成就展示和账号管理。")}</p><span className="badge">{t("即将推出")}</span></section>
-  </div>
-}
+export { MyCenter as My } from './my-center'
 
 type TabId = typeof tabs[number]['id']
 const categoryForTab: Partial<Record<TabId, Category>> = {

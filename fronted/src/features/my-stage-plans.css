@@ -1,0 +1,222 @@
+.my-center .my-planning-root { display:grid; gap:18px; min-width:0; }
+.my-center .my-goals-toolbar { display:flex; align-items:center; justify-content:space-between; gap:18px; }
+.my-center .my-goals-periods { display:flex; flex-wrap:wrap; gap:4px; }
+.my-center .my-goals-periods button { border:0; background:transparent; color:#71767d; padding:8px 14px; border-radius:8px; white-space:nowrap; font-size:14px; cursor:pointer; }
+.my-center .my-goals-periods button[aria-pressed=true] { background:#e8eff8; color:#567cf0; font-weight:600; }
+.my-center .my-goals-options { position:relative; flex:none; }
+.my-center .my-goals-options>summary { display:flex; align-items:center; gap:6px; list-style:none; cursor:pointer; color:#71767d; font-size:12px; padding:8px 0; }
+.my-center .my-goals-options>summary::-webkit-details-marker { display:none; }
+.my-center .my-goals-options[open]>summary { color:#567cf0; }
+.my-center .my-goals-options-content { position:absolute; z-index:6; right:0; top:100%; display:grid; gap:13px; width:245px; padding:18px; border:1px solid #e6e9ec; border-radius:12px; background:#fff; box-shadow:0 8px 30px #232b3713; }
+.my-center .my-goals-options-content label { display:grid; gap:6px; font-size:12px; color:#71767d; }
+.my-center .my-goals-options-content select { width:100%; border:1px solid #e3e6eb; border-radius:7px; padding:7px 9px; font-size:13px; background:#fff; color:#3b424b; }
+.my-center .my-goals-options-content :is(button,a) { display:flex; align-items:center; gap:6px; border:0; background:none; padding:3px 0; text-align:left; font-size:13px; color:#567cf0; cursor:pointer; }
+.my-center .my-goals-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; align-items:start; }
+.my-center .my-goal-card { min-width:0; background:white; border:1px solid #e6e9ec; border-radius:14px; padding:22px; box-shadow:0 3px 12px #20293503; }
+.my-center .my-goal-card.is-highlighted { border-color:#94add0; box-shadow:0 0 0 2px #e8eff8; }
+.my-center .my-goal-card-meta { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; color:#757a80; }
+.my-center .my-goal-category { background:#e8eff8; color:#567cf0; padding:3px 7px; border-radius:5px; }
+.my-center .category-admissions .my-goal-category { background:#eef1f8; color:#647da4; }
+.my-center .category-interest .my-goal-category { background:#f8f2e7; color:#937346; }
+.my-center .category-growth .my-goal-category { background:#edf3ef; color:#618069; }
+.my-center .my-goal-state { margin-left:auto; color:#6c7f70; font-size:11px; }
+.my-center .my-goal-state.is-attention { color:#98743e; }
+.my-center .my-goal-card h3 { font-size:18px; font-weight:650; line-height:1.55; color:#31373f; margin:14px 0; overflow-wrap:anywhere; }
+.my-center .my-goal-parent-label { color:#71767e; font-size:12px; margin:13px 0 -8px; overflow-wrap:anywhere; }
+.my-center .my-goal-next { padding:12px 0 1px; border-top:1px solid #eff1f4; }
+.my-center .my-goal-next>span { color:#7a8088; font-size:12px; display:block; margin-bottom:7px; }
+.my-center .my-goal-next label { display:flex; gap:9px; align-items:flex-start; cursor:pointer; color:#494f57; line-height:1.7; font-size:14px; }
+.my-center .my-goal-next input { width:16px; height:16px; flex:none; margin:4px 0 0; accent-color:#567cf0; }
+.my-center .my-goal-next strong { font-weight:400; overflow-wrap:anywhere; }
+.my-center .my-goal-next button { display:flex; gap:7px; align-items:center; padding:0; border:0; background:none; color:#567cf0; font-size:14px; line-height:1.7; text-align:left; cursor:pointer; }
+.my-center .my-goal-next button svg { flex:none; }
+.my-center .my-goal-card-footnote { display:flex; flex-wrap:wrap; justify-content:space-between; gap:7px; margin-top:13px; font-size:12px; color:#73787e; }
+.my-center .my-goal-card-footnote>span { display:flex; align-items:center; gap:5px; }
+.my-center .my-goal-discussion { float:right; margin-top:15px; }
+.my-center .my-goal-discussion button { display:flex; align-items:center; gap:5px; padding:4px 0; border:0; background:none; color:#567cf0; cursor:pointer; font-size:12px; }
+.my-center .my-goal-card-details { margin-top:15px; }
+.my-center .my-goal-card-details>summary { display:flex; align-items:center; gap:5px; width:fit-content; padding:4px 0; font-size:12px; color:#70767f; cursor:pointer; list-style:none; }
+.my-center .my-goal-card-details>summary::-webkit-details-marker { display:none; }
+.my-center .my-goal-card-details[open]>summary svg { transform:rotate(180deg); }
+.my-center .my-goal-detail-content { clear:both; display:grid; gap:15px; padding:18px 0 0; }
+.my-center .my-goal-detail-why { color:#5a616b; font-size:14px; line-height:1.8; white-space:pre-wrap; overflow-wrap:anywhere; }
+.my-center .my-goal-criterion { display:flex; align-items:flex-start; gap:9px; }
+.my-center .my-goal-criterion>svg { flex:none; color:#8297b5; margin-top:3px; }
+.my-center .my-goal-criterion strong,.my-center .my-goal-saved-review strong { color:#636e7e; font-size:12px; font-weight:600; }
+.my-center .my-goal-criterion p,.my-center .my-goal-saved-review p { color:#575e69; font-size:14px; line-height:1.8; white-space:pre-wrap; overflow-wrap:anywhere; margin-top:5px; }
+.my-center .my-goal-checklist { list-style:none; display:grid; gap:10px; margin:0; padding:0; }
+.my-center .my-goal-checklist label { display:flex; align-items:flex-start; gap:9px; color:#575e69; cursor:pointer; font-size:14px; line-height:1.7; }
+.my-center .my-goal-checklist input { width:16px; height:16px; margin:3px 0 0; flex:none; accent-color:#567cf0; }
+.my-center .my-goal-checklist span { overflow-wrap:anywhere; }
+.my-center .my-goal-checklist .is-done { color:#7a828c; text-decoration:line-through; }
+.my-center .my-goal-related { color:#707780; font-size:12px; }
+.my-center .my-goal-saved-review { padding:13px; border-radius:9px; background:#f3f6f3; }
+.my-center .my-goal-detail-actions { display:flex; flex-wrap:wrap; gap:14px; }
+.my-center .my-goal-detail-actions .btn { font-size:12px; color:#717a86; }
+.my-center .my-goal-card-actions { display:flex; flex-wrap:wrap; gap:10px; border-top:1px solid #eaedf2; padding-top:12px; }
+.my-center .my-goal-card-actions .btn { font-size:12px; }
+.my-center .my-goal-card-actions .btn.soft { color:#567cf0; background:#e8eff8; }
+.my-center .my-goal-complete-copy,.my-center .my-goal-paused-copy { display:flex; gap:7px; align-items:center; font-size:14px; color:#657d6c; line-height:1.8; }
+.my-center .my-goal-paused-copy { color:#747c86; }
+.my-center .my-goals-empty { padding:17px 3px 7px; display:flex; flex-wrap:wrap; gap:10px 18px; color:#737981; }
+.my-center .my-goals-empty p { font-size:14px; line-height:1.9; }
+.my-center .my-goals-empty a { display:flex; align-items:center; gap:6px; font-size:13px; color:#567cf0; }
+.my-center .my-goals-idea-strip { display:flex; align-items:center; gap:15px; padding:20px 22px; width:100%; text-align:left; text-decoration:none; border:1px solid #dfe5ed; border-radius:13px; background:white; color:#567cf0; cursor:pointer; }
+.my-center .my-goals-idea-strip>span:first-child { display:grid; place-items:center; width:38px; height:38px; flex:none; border-radius:12px; background:#e8eff8; }
+.my-center .my-goals-idea-strip>span:nth-child(2) { flex:1; }
+.my-center .my-goals-idea-strip strong { display:block; font-size:16px; font-weight:550; color:#444f5f; }
+.my-center .my-goals-idea-strip small { display:block; margin-top:4px; color:#717984; font-size:13px; line-height:1.7; }
+.my-center .my-goals-idea-strip>svg { flex:none; }
+.my-center .my-goals-idea-strip:hover { background:#fafcff; border-color:#a9bcd6; }
+.my-center .my-goals-future-note { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; padding:14px 17px; border-radius:10px; background:#edf1f6; }
+.my-center .my-goals-future-note p,.my-center .my-goals-perspective-note { font-size:13px; color:#69727f; line-height:1.8; }
+.my-center .my-goals-future-note a { display:flex; align-items:center; gap:5px; color:#567cf0; font-size:13px; }
+.my-center .my-planning-dialog { position:fixed; inset:0; margin:auto; width:min(610px,calc(100vw - 28px)); max-height:88dvh; border:1px solid #dee4ed; border-radius:20px; background:#fff; color:#343f4f; padding:25px; box-shadow:0 20px 80px #13223730; overflow-y:auto; }
+.my-center .my-planning-dialog::backdrop { background:#19212c65; backdrop-filter:blur(3px); }
+.my-center .my-planning-dialog-head { display:flex; justify-content:space-between; align-items:center; gap:14px; margin-bottom:21px; }
+.my-center .my-planning-dialog-head h2 { font-size:20px; }
+.my-center .my-planning-form { display:grid; gap:18px; }
+.my-center .my-planning-form-intro { font-size:12px; color:#848c97; line-height:1.8; }
+.my-center .my-planning-form label { display:grid; font-size:12px; color:#657080; gap:7px; }
+.my-center .my-planning-form :is(input,textarea,select) { width:100%; background:#fcfdfe; border:1px solid #dde3eb; border-radius:8px; padding:9px 11px; color:#4c5b70; font-size:13px; line-height:1.7; min-width:0; }
+.my-center .my-planning-form :is(input,textarea,select):focus { outline:2px solid #94abcb50; border-color:#8aa5ca; }
+.my-center .my-planning-fields { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.my-center .my-planning-more { display:grid; border-top:1px solid #e9eef5; border-bottom:1px solid #e9eef5; padding:12px 0; }
+.my-center .my-planning-more summary { display:flex; align-items:center; justify-content:space-between; cursor:pointer; color:#818e9f; font-size:12px; list-style:none; }
+.my-center .my-planning-more[open]>.my-planning-fields,.my-center .my-planning-more>label { margin-top:13px; }
+.my-center .my-planning-steps-editor { border:0; padding:0; margin:0; min-width:0; display:grid; gap:9px; }
+.my-center .my-planning-steps-editor legend { font-size:12px; color:#657080; margin-bottom:5px; }
+.my-center .my-planning-steps-editor>p { font-size:11px; color:#949daa; margin:0 0 4px; }
+.my-center .my-planning-step-input { display:grid; grid-template-columns:20px minmax(0,1fr) 30px; gap:8px; align-items:center; }
+.my-center .my-planning-step-input>span { font-size:10px; color:#9daabb; }
+.my-center .my-planning-steps-editor>.btn { width:fit-content; font-size:12px; padding-left:0; }
+.my-center .my-planning-form-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; padding-top:17px; border-top:1px solid #e8edf4; }
+.my-center .my-planning-delete>p { line-height:1.8; color:#6b7789; font-size:14px; overflow-wrap:anywhere; }
+.my-center .my-planning-delete>div { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin-top:24px; }
+.my-center .my-planning-danger { color:#a34c4c; background:#fceeee; border-color:#f3dada; }
+
+@media(max-width:700px) { .my-center .my-goals-grid { gap:13px; } .my-center .my-goal-card { padding:18px; } .my-center .my-goals-toolbar { gap:8px; } .my-center .my-goals-periods button { padding:7px 10px; } }
+@media(max-width:570px) { .my-center .my-goals-grid { grid-template-columns:1fr; } .my-center .my-goals-toolbar { flex-wrap:wrap; } .my-center .my-goals-options { margin-left:auto; } .my-center .my-goal-card { padding:21px; } .my-center .my-goals-idea-strip { padding:17px; gap:12px; } .my-center .my-goals-idea-strip strong { font-size:15px; } .my-center .my-planning-dialog { padding:20px; } .my-center .my-planning-fields { grid-template-columns:1fr; } }
+
+/* V10 goal workspace: compact period navigation, honest progress, and full details on demand. */
+.my-center .my-planning-root { gap:15px; }
+.my-center .my-goals-toolbar { align-items:center; gap:12px; }
+.my-center .my-goals-periods { flex-wrap:nowrap; gap:3px; padding:4px; border:1px solid #e6ebf1; border-radius:11px; background:#fff; overflow-x:auto; scrollbar-width:none; }
+.my-center .my-goals-periods::-webkit-scrollbar { display:none; }
+.my-center .my-goals-periods button { flex:none; padding:8px 12px; color:#6d7580; border-radius:8px; font-size:12px; }
+.my-center .my-goals-periods button[aria-pressed=true] { background:#e9eff8; color:#4e6fc8; }
+.my-center .my-goals-options>summary { padding:9px 2px; }
+.my-center .my-goals-options-content { width:min(290px,calc(100vw - 34px)); max-height:min(75vh,620px); overflow:auto; }
+.my-center .my-goal-category-disclosure { border-top:1px solid #edf0f3; padding-top:10px; }
+.my-center .my-goal-category-disclosure>summary { display:flex; justify-content:space-between; align-items:center; color:#5a6b84; cursor:pointer; font-size:12px; list-style:none; }
+.my-center .my-goal-category-manager { display:grid; gap:9px; padding-top:10px; }
+.my-center .my-goal-category-manager form { display:grid; grid-template-columns:minmax(0,1fr) 100px auto; gap:7px; align-items:end; }
+.my-center .my-goal-category-manager label { display:grid; gap:4px; font-size:11px; color:#6b7480; }
+.my-center .my-goal-category-manager input,.my-center .my-goal-category-manager select { min-width:0; width:100%; padding:7px; border:1px solid #e0e5ec; border-radius:7px; background:#fff; color:#46505d; font-size:12px; }
+.my-center .my-goal-category-manager ul { display:grid; gap:5px; padding:0; margin:0; list-style:none; }
+.my-center .my-goal-category-manager li { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.my-center .my-goal-category-manager .btn { min-height:27px; font-size:11px; }
+.my-center .my-goals-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.my-center .my-goal-card { display:grid; align-content:start; gap:10px; padding:16px 17px 13px; border:1px solid #e6eaef; border-radius:13px; box-shadow:0 3px 12px #33415405; }
+.my-center .my-goal-card.is-highlighted { border-color:#95a9c5; box-shadow:0 0 0 2px #e8eff8; }
+.my-center .my-goal-card-meta { gap:7px; font-size:11px; }
+.my-center .my-goal-category { padding:3px 8px; border-radius:999px; background:#e9eff8; color:#4e6fc8; white-space:nowrap; }
+.my-center .my-goal-priority { color:#697585; }
+.my-center .my-goal-state { color:#6f747c; font-size:10px; }
+.my-center .my-goal-state.is-attention { color:#a46d32; }
+.my-center .my-goal-title-button { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; padding:0; border:0; background:transparent; text-align:left; cursor:pointer; }
+.my-center .my-goal-title-button h3 { margin:0; color:#323841; font-size:16px; line-height:1.5; font-weight:650; overflow-wrap:anywhere; }
+.my-center .my-goal-title-button>span { display:flex; align-items:center; gap:3px; flex:none; color:#7b8798; font-size:10px; }
+.my-center .my-goal-title-button:hover h3,.my-center .my-goal-title-button:focus-visible h3 { color:#4e6fc8; }
+.my-center .my-goal-progress-note { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; margin:0; color:#787e87; font-size:12px; line-height:1.6; }
+.my-center .my-goal-next { padding:10px 0 0; border-top:1px solid #edf0f3; }
+.my-center .my-goal-next label { display:flex; align-items:flex-start; gap:9px; cursor:pointer; }
+.my-center .my-goal-next label>span { display:grid; gap:3px; min-width:0; }
+.my-center .my-goal-next strong { color:#48525f; font-size:12px; line-height:1.6; font-weight:500; }
+.my-center .my-goal-next small { color:#89909b; font-size:10px; line-height:1.5; }
+.my-center .my-goal-card-footnote { justify-content:flex-start; gap:12px; margin:0; color:#878e97; font-size:10px; }
+.my-center .my-goal-card-actions { display:flex; align-items:center; justify-content:space-between; gap:10px; border-top:1px solid #edf0f3; padding-top:8px; }
+.my-center .my-goal-card-actions button { display:inline-flex; align-items:center; gap:5px; border:0; padding:3px 0; background:none; color:#6a788c; font-size:11px; cursor:pointer; }
+.my-center .my-goal-card-actions button:hover { color:#4e6fc8; }
+.my-center .my-goals-empty { align-items:flex-start; gap:12px; padding:22px 18px; border:1px solid #e8ecf2; border-radius:13px; background:#fff; }
+.my-center .my-goals-empty>svg { flex:none; color:#95a7c0; margin-top:4px; }
+.my-center .my-goals-empty>div { display:grid; gap:4px; }
+.my-center .my-goals-empty strong { color:#49525f; font-size:14px; font-weight:600; }
+.my-center .my-goals-empty p { color:#7a828e; font-size:12px; line-height:1.7; }
+.my-center .my-goals-empty .btn { width:fit-content; margin-top:5px; }
+.my-center .my-goals-idea-strip { padding:13px 16px; border-radius:11px; background:#f8fafc; }
+.my-center .my-goals-idea-strip>span:first-child { width:32px; height:32px; border-radius:10px; }
+.my-center .my-goals-idea-strip strong { font-size:13px; }
+.my-center .my-goals-idea-strip small { font-size:11px; }
+.my-center .my-goals-perspective-note { margin:0; color:#808894; font-size:11px; }
+.my-center .my-goal-detail { display:grid; gap:16px; }
+.my-center .my-goal-detail-overview { display:grid; gap:9px; padding:15px; border-radius:12px; background:#f8fafc; }
+.my-center .my-goal-detail-overview>div { display:flex; align-items:center; flex-wrap:wrap; gap:8px; color:#757d89; font-size:11px; }
+.my-center .my-goal-detail-overview h3 { margin:0; color:#2d343d; font-size:20px; line-height:1.5; overflow-wrap:anywhere; }
+.my-center .my-goal-detail-overview p { margin:0; color:#7b838e; font-size:12px; }
+.my-center .my-goal-detail>section { display:grid; gap:7px; }
+.my-center .my-goal-detail>section h4 { display:flex; align-items:center; gap:6px; margin:0; color:#556273; font-size:12px; font-weight:650; }
+.my-center .my-goal-detail>section h4 small { color:#868f9b; font-size:10px; font-weight:400; }
+.my-center .my-goal-detail>section>p { margin:0; color:#565d67; font-size:13px; line-height:1.8; white-space:pre-wrap; overflow-wrap:anywhere; }
+.my-center .my-goal-detail-progress { padding:10px 12px; border-radius:9px; background:#f8fafc; color:#6b727d !important; }
+.my-center .my-goal-detail-steps { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.my-center .my-goal-detail-steps li { padding:10px 11px; border:1px solid #e9edf2; border-radius:9px; }
+.my-center .my-goal-detail-steps label { display:flex; align-items:flex-start; gap:9px; cursor:pointer; }
+.my-center .my-goal-detail-steps label>span { display:grid; gap:4px; color:#4c5460; font-size:12px; line-height:1.6; }
+.my-center .my-goal-detail-steps small { color:#858c96; font-size:10px; }
+.my-center .my-goal-detail-steps .is-done { color:#8e939b; text-decoration:line-through; }
+.my-center .my-goal-detail-steps input,.my-center .my-planning-archive-check input { width:16px; height:16px; margin:2px 0 0; flex:none; accent-color:#567cf0; }
+.my-center .my-goal-direction-link { display:flex; align-items:center; gap:6px; color:#567cf0; font-size:12px; }
+.my-center .my-goal-detail-actions { display:flex; flex-wrap:wrap; gap:7px; padding-top:13px; border-top:1px solid #e9edf2; }
+.my-center .my-goal-detail-actions .btn { display:inline-flex; align-items:center; gap:5px; min-height:34px; padding:7px 10px; font-size:11px; }
+.my-center .my-planning-dialog.is-wide { width:min(720px,calc(100vw - 28px)); }
+.my-center .my-planning-step-editor { display:grid; gap:8px; padding:11px; border:1px solid #e8ecf2; border-radius:10px; }
+.my-center .my-planning-step-editor+.my-planning-step-editor { margin-top:8px; }
+.my-center .my-planning-step-schedule { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; padding-left:28px; }
+.my-center .my-planning-step-schedule label { display:grid; gap:4px; color:#808894; font-size:10px; }
+.my-center .my-planning-step-schedule input { min-width:0; padding:6px 7px; font-size:11px; }
+.my-center .my-planning-steps-editor>p { line-height:1.7; }
+.my-center .my-planning-archive-check { display:flex !important; align-items:flex-start; gap:8px; padding:11px 12px; border-radius:9px; background:#f1f4f8; color:#556273 !important; line-height:1.6; cursor:pointer; }
+.my-center .my-planning-archive-check input { margin-top:1px; }
+.my-center .category-color-purple { background:#e9eff8 !important; color:#4e6fc8 !important; }
+.my-center .category-color-blue { background:#eaf0f8 !important; color:#536f9a !important; }
+.my-center .category-color-green { background:#edf3ee !important; color:#59745f !important; }
+.my-center .category-color-amber { background:#f8f1e4 !important; color:#8a6b35 !important; }
+.my-center .category-color-rose { background:#f8edf0 !important; color:#936273 !important; }
+.my-center .my-goal-card.is-complete,.my-center .my-goal-card.is-paused { background:#fcfdfe; }
+.my-center .my-goal-card.is-complete .my-goal-title-button h3,.my-center .my-goal-card.is-paused .my-goal-title-button h3 { color:#787e87; }
+@media(max-width:700px) {
+ .my-center .my-goals-grid { gap:9px; }
+ .my-center .my-goal-card { padding:14px; }
+}
+@media(max-width:570px) {
+ .my-center .my-goals-toolbar { align-items:flex-start; flex-wrap:wrap; }
+ .my-center .my-goals-periods { width:100%; }
+ .my-center .my-goals-options { margin-left:auto; }
+ .my-center .my-goals-grid { grid-template-columns:1fr; }
+ .my-center .my-planning-step-schedule { grid-template-columns:1fr 1fr; padding-left:0; }
+ .my-center .my-planning-step-schedule label:last-child { grid-column:1/-1; }
+}
+
+/* V11: separate goal outcomes from the actions used to move toward them. */
+.my-center .my-planning-help { color:#87909d; font-size:10px; line-height:1.6; }
+.my-center .my-planning-step-schedule-disclosure { margin-left:28px; }
+.my-center .my-planning-step-schedule-disclosure>summary { display:flex; align-items:center; justify-content:space-between; width:fit-content; min-width:150px; gap:8px; color:#6b7b92; font-size:10px; cursor:pointer; list-style:none; }
+.my-center .my-planning-step-schedule-disclosure>summary::-webkit-details-marker { display:none; }
+.my-center .my-planning-step-schedule-disclosure[open]>.my-planning-step-schedule { margin-top:8px; padding-left:0; }
+.my-center .my-planning-step-schedule-disclosure[open]>summary svg { transform:rotate(180deg); }
+.my-center .my-goal-action-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.my-center .my-goal-action-heading>h4 { margin:0; }
+.my-center .my-goal-action-heading>.btn { display:inline-flex; align-items:center; gap:5px; padding:5px 0; color:#567cf0; font-size:11px; white-space:nowrap; }
+.my-center .my-goal-action-explainer { margin:0; color:#7b8491; font-size:11px; line-height:1.7; }
+.my-center .my-goal-action-empty { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:12px; border:1px dashed #d8e0ea; border-radius:9px; background:#f9fbfd; color:#737d8a; font-size:12px; line-height:1.7; }
+.my-center .my-goal-action-empty .btn { display:inline-flex; align-items:center; gap:5px; flex:none; font-size:11px; }
+.my-center .my-action-plan-context { display:grid; gap:4px; padding:12px 14px; border-radius:10px; background:#f2f6fb; }
+.my-center .my-action-plan-context small { color:#8591a1; font-size:10px; }
+.my-center .my-action-plan-context strong { color:#414d5e; font-size:14px; line-height:1.6; overflow-wrap:anywhere; }
+.my-center .my-action-plan-empty { margin:0; padding:13px; border-radius:9px; background:#f8fafc; color:#7b8490; font-size:12px; line-height:1.7; }
+.my-center .my-action-plan-add { width:fit-content; color:#567cf0; font-size:12px; }
+@media(max-width:570px) {
+ .my-center .my-planning-step-schedule-disclosure { margin-left:0; }
+ .my-center .my-goal-action-heading { align-items:flex-start; }
+}

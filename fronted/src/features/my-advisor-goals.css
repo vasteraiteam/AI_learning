@@ -1,0 +1,257 @@
+.my-center .my-advisor-goals {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+  color: #2e343d;
+}
+
+.my-center .my-goals-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.my-center .my-goals-byline {
+  display: block;
+  margin-bottom: 5px;
+  color: #828c9b;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+}
+
+.my-center .my-goals-intro h2 {
+  margin: 0;
+  color: #2e343d;
+  font-size: 28px;
+  letter-spacing: -.5px;
+}
+
+.my-center .my-goals-intro p {
+  margin-top: 4px;
+  color: #798089;
+  font-size: 13px;
+}
+
+.my-center .my-goals-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  padding-inline: 15px;
+}
+
+.my-center .my-goals-weekly {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr);
+  gap: 17px;
+  padding: 22px 24px;
+  border: 1px solid #e2e7ee;
+  border-radius: 15px;
+  background: linear-gradient(125deg, #fff 25%, #f7fafd 100%);
+  box-shadow: 0 8px 24px #323f520a;
+}
+
+.my-center .my-goals-weekly-avatar {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 58px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #e8eef6;
+}
+
+.my-center .my-goals-weekly-avatar svg {
+  width: 48px;
+  height: 65px;
+}
+
+.my-center .my-goals-weekly-main { min-width: 0; }
+
+.my-center .my-goals-weekly-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #707a89;
+  font-size: 11px;
+}
+
+.my-center .my-goals-weekly-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #5877a3;
+}
+
+.my-center .my-goals-weekly h3 {
+  margin: 8px 0 4px;
+  color: #333d4c;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -.25px;
+}
+
+.my-center .my-goals-weekly-main > p {
+  margin: 0;
+  color: #697079;
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.my-center .my-goals-weekly-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 13px;
+  color: #6b727d;
+  font-size: 11px;
+}
+
+.my-center .my-goals-weekly-stats strong {
+  color: #4a5f7c;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.my-center .my-goals-weekly-stats i {
+  width: 1px;
+  height: 12px;
+  background: #d5dae2;
+}
+
+.my-center .my-goals-weekly-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 15px;
+}
+
+.my-center .my-goals-weekly-actions > .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding-inline: 13px;
+}
+
+.my-center .my-goals-subtle-action,
+.my-center .my-goals-snoozed button {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: #67768b;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.my-center .my-goals-subtle-action:hover,
+.my-center .my-goals-snoozed button:hover { color: #426493; text-decoration: underline; }
+
+.my-center .my-goals-weekly-actions > p,
+.my-center .my-goals-snoozed,
+.my-center .my-goals-skipped {
+  color: #6d747d;
+  font-size: 11px;
+}
+
+.my-center .my-goals-snoozed { display: inline-flex; align-items: center; gap: 9px; }
+.my-center .my-goals-skipped { flex-basis: 100%; }
+.my-center .my-goals-local-note { display: block; margin-top: 10px; color: #89909a; font-size: 10px; line-height: 1.6; }
+.my-center .my-advisor-local-note { color: #7b828b; font-size: 11px; line-height: 1.6; }
+.my-center .my-advisor-reschedule-copy { margin: 0; color: #686f79; font-size: 13px; line-height: 1.7; }
+.my-center .my-advisor-form input[type="date"] { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid #dce0e5; border-radius: 8px; background: #fff; color: var(--my-ink); }
+
+.my-center .my-advisor-review-section {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e2e7ed;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.my-center .my-advisor-review-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 18px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.my-center .my-advisor-review-summary::-webkit-details-marker { display: none; }
+.my-center .my-advisor-review-summary > .my-advisor-icon { width: 37px; height: 37px; flex: none; border-radius: 11px; background: #ebf0f7; color: #567cf0; }
+.my-center .my-advisor-review-heading { display: grid; min-width: 0; gap: 3px; }
+.my-center .my-advisor-review-heading strong { color: #404854; font-size: 13px; font-weight: 600; }
+.my-center .my-advisor-review-heading small { color: #78818d; font-size: 11px; line-height: 1.5; }
+.my-center .my-advisor-due-tag { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 5px 8px; border-radius: 999px; background: #ebf0f7; color: #506c94; font-size: 10px; white-space: nowrap; }
+.my-center .my-advisor-review-chevron { flex: none; margin-left: auto; color: #848c96; transition: transform .18s ease; }
+.my-center .my-advisor-due-tag + .my-advisor-review-chevron { margin-left: 0; }
+.my-center .my-advisor-review-section[open] .my-advisor-review-chevron { transform: rotate(180deg); }
+.my-center .my-advisor-review-content { display: grid; gap: 16px; padding: 0 18px 18px; }
+.my-center .my-advisor-panel { display: grid; gap: 16px; padding: 20px; }
+.my-center .my-advisor-schedule { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; padding: 13px 15px; border-radius: 10px; background: #f5f7fa; }
+.my-center .my-advisor-schedule > div { display: grid; min-width: 116px; gap: 4px; }
+.my-center .my-advisor-schedule > div > span { color: #6d7580; font-size: 11px; }
+.my-center .my-advisor-schedule strong { color: #364253; font-size: 13px; }
+.my-center .my-advisor-schedule .btn { margin-left: auto; }
+.my-center .my-advisor-reminder { display: flex; align-items: center; gap: 8px; padding: 0 2px; color: #6b727d; font-size: 11px; }
+.my-center .my-advisor-reminder.is-due { padding: 9px 11px; border-radius: 8px; background: #ebf0f7; color: #4b617f; }
+.my-center .my-advisor-reminder svg,
+.my-center .my-advisor-log svg { flex: none; }
+.my-center .my-advisor-log { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid #e9ecf1; }
+.my-center .my-advisor-log-head { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.my-center .my-advisor-log-head h3 { display: flex; align-items: center; gap: 7px; margin: 0 auto 0 0; color: #404854; font-size: 13px; }
+.my-center .my-advisor-log-head h3 svg { color: #567cf0; }
+.my-center .my-advisor-log-head .btn { flex: none; }
+.my-center .my-advisor-log > p { margin: 0; color: #78808a; font-size: 12px; }
+.my-center .my-advisor-entry { padding: 10px 12px; border: 1px solid #e9ecf1; border-radius: 9px; font-size: 12px; }
+.my-center .my-advisor-entry summary { cursor: pointer; overflow-wrap: anywhere; line-height: 1.7; }
+.my-center .my-advisor-entry summary::marker { color: #5b7ba9; }
+.my-center .my-advisor-entry summary span { margin-inline-start: 10px; color: #6b727d; font-size: 11px; }
+.my-center .my-advisor-entry dl { display: grid; gap: 10px; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid #e9ecf1; }
+.my-center .my-advisor-entry dt { color: #6b727d; font-size: 11px; font-weight: 600; }
+.my-center .my-advisor-entry dd { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+
+.my-center .my-advisor-dialog { position: fixed; inset: 0; width: min(500px, calc(100% - 28px)); max-height: calc(100dvh - 36px); margin: auto; padding: 20px; border: 1px solid #e2e7ed; border-radius: 14px; background: #fff; color: var(--my-ink); overflow: auto; }
+.my-center .my-advisor-dialog::backdrop { background: #20293666; }
+.my-center .my-advisor-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #e9ecf1; }
+.my-center .my-advisor-form { display: grid; gap: 13px; padding-top: 15px; }
+.my-center .my-advisor-form > label { display: grid; gap: 6px; }
+.my-center .my-advisor-form label { color: #4a5360; font-size: 13px; font-weight: 600; }
+.my-center .my-advisor-form select,
+.my-center .my-advisor-form textarea { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid #dce0e5; border-radius: 8px; background: #fff; color: var(--my-ink); font-size: 13px; font-weight: 400; }
+.my-center .my-advisor-form select:focus,
+.my-center .my-advisor-form textarea:focus,
+.my-center .my-advisor-form input[type="date"]:focus { border-color: var(--my-purple); outline-color: var(--my-purple); }
+.my-center .my-advisor-form textarea { resize: vertical; }
+.my-center .my-advisor-reminder-option { padding: 10px 12px; border-radius: 8px; background: #f5f7fa; }
+.my-center .my-advisor-reminder-option label { display: flex; align-items: center; gap: 7px; }
+.my-center .my-advisor-reminder-option input { width: 15px; height: 15px; flex: none; margin: 0; accent-color: var(--my-purple); }
+.my-center .my-advisor-reminder-option p { margin: 4px 0 0 22px; color: #6d7580; font-size: 11px; }
+.my-center .my-advisor-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 570px) {
+  .my-center .my-advisor-goals { gap: 16px; }
+  .my-center .my-goals-intro h2 { font-size: 25px; }
+  .my-center .my-goals-intro p { font-size: 11px; }
+  .my-center .my-goals-new { padding: 8px 10px; font-size: 11px; }
+  .my-center .my-goals-weekly { grid-template-columns: 38px minmax(0, 1fr); gap: 11px; padding: 16px; }
+  .my-center .my-goals-weekly-avatar { width: 38px; height: 45px; border-radius: 14px; }
+  .my-center .my-goals-weekly-avatar svg { width: 37px; height: 50px; }
+  .my-center .my-goals-weekly h3 { font-size: 17px; }
+  .my-center .my-goals-weekly-main > p { font-size: 12px; }
+  .my-center .my-goals-weekly-stats { gap: 8px; }
+  .my-center .my-goals-weekly-actions { gap: 8px 12px; }
+  .my-center .my-goals-weekly-actions > .btn { width: 100%; justify-content: center; }
+  .my-center .my-advisor-review-summary { padding: 13px; gap: 9px; }
+  .my-center .my-advisor-review-content { padding: 0 13px 14px; }
+  .my-center .my-advisor-schedule { gap: 12px 16px; padding: 11px; }
+  .my-center .my-advisor-schedule .btn { margin-left: 0; }
+}
